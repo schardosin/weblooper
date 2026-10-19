@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
-import tailwindcss from '@tailwindcss/vite'
+import tailwindcss from 'tailwindcss'
+import autoprefixer from 'autoprefixer'
 
 // When deploying to GitHub Pages (schardosin.github.io/weblooper),
 // Vite must know the correct base path so assets load from /weblooper/ instead of /
@@ -8,13 +9,31 @@ const isGitHubPages = process.env.GITHUB_PAGES === 'true'
 export default defineConfig({
   base: isGitHubPages ? '/weblooper/' : '/',
 
-  plugins: [
-    tailwindcss(),
+  // Tailwind 3 emits flat, RGB-based CSS usable by Chromium 95.
+  css: {
+    postcss: {
+      plugins: [
+        tailwindcss({
+          content: ['./index.html', './src/**/*.{html,js,ts,jsx,tsx}'],
+          future: { hoverOnlyWhenSupported: true },
+          theme: {
+            extend: {
+              opacity: { 65: '0.65' },
+              borderColor: { DEFAULT: 'currentColor' },
+              ringWidth: { DEFAULT: '1px' },
+              ringColor: { DEFAULT: 'currentColor' },
+              ringOpacity: { DEFAULT: '1' },
+            },
+          },
+        }),
+        autoprefixer({ overrideBrowserslist: ['Chrome >= 95', 'Firefox >= 91', 'Safari >= 15'] }),
+      ],
+    },
+  },
 
-    // NOTE: Cross-origin isolation (COOP/COEP) headers are NO LONGER NEEDED.
-    // demucs-rs uses WebGPU compute shaders (single-threaded WASM), not SharedArrayBuffer/threads.
-    // This means the YouTube iframe player works alongside stem separation on the same page.
-  ],
+  // NOTE: Cross-origin isolation (COOP/COEP) headers are NO LONGER NEEDED.
+  // demucs-rs uses WebGPU compute shaders (single-threaded WASM), not SharedArrayBuffer/threads.
+  // This means the YouTube iframe player works alongside stem separation on the same page.
 
   // Optimize for large WASM model files (demucs models are 80-300MB)
   optimizeDeps: {
@@ -22,6 +41,8 @@ export default defineConfig({
   },
 
   build: {
+    target: 'chrome95',
+    cssTarget: 'chrome95',
     chunkSizeWarningLimit: 2000,
   },
 

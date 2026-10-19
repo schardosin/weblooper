@@ -82,7 +82,30 @@ The CLI package lives in [`cli/weblooper-stems`](cli/weblooper-stems). See [`doc
 
 ## Browser requirements
 
-**For normal looping** — Any modern browser works fine.
+**Interface baseline: Chromium 95+.** The production build uses Tailwind 3.4's flat, RGB-based CSS and explicitly targets Chromium 95. Dark styling, navigation, responsive layout, shortcuts, and local WAV loading are tested in actual Chromium 95.0.4627.0 and current Chromium on desktop and touch-tablet viewports. Minor palette differences from Tailwind 4 are intentional.
+
+This does not add missing WebGPU, OPFS, or tab-capture APIs. YouTube playback and Google Drive sign-in depend on external services and device support; Android tab capture must not be assumed from desktop support. The LAVA STUDIO itself still needs a final check after deployment. A maintained browser remains preferable where an upgrade is possible.
+
+### Compatibility tests
+
+Use a Node version supported by Vite 8 (Node 22.12+ recommended) and `unzip`:
+
+```bash
+npm ci
+npm run setup:browser-compat
+npm run build
+npm run test:browser-compat -- --base /
+GITHUB_PAGES=true npm run build
+npm run test:browser-compat -- --base /weblooper/
+```
+
+Setup provisions the pinned current Playwright Chromium and historical Chromium snapshot 916288, validating the historical archive against upstream integrity metadata and recording SHA-256. Automatic historical downloads support macOS ARM64 and Linux x64; Linux may require browser system libraries and has not been verified here. Override paths with `CHROMIUM95_EXECUTABLE` and `CURRENT_CHROMIUM_EXECUTABLE`. Missing or wrong-version browsers fail the test; changing a user-agent is not a substitute.
+
+The harness serves the local production build, uses fresh profiles and loopback-only CDP, and cleans up its processes. Downloads, hashes, JSON results and screenshots are kept in ignored `.browser-compat.local/`, separately for root and Pages builds. Never use the historical browser for ordinary browsing or sign-in, expose CDP publicly, or disable its sandbox. External scripts are replaced with empty responses during these deterministic tests; YouTube, Google Drive and WebGPU operations are not exercised.
+
+`--baseline` is only for the pre-migration Tailwind 4 build: it expects the old CSS failure. Normal checks retain measured baseline geometry and work without local baseline files on a fresh checkout.
+
+**Known unrelated issue:** invalid audio triggers the existing error alert and restores the styled loader, but the decoder fallback also rejects with `Cannot decode detached ArrayBuffer`. The test records that specific error during the intentional invalid-file case; unexpected application errors still fail. Decoder logic is unchanged.
 
 **For stem separation** (the powerful part):
 - **Strongly recommended**: Chrome or Edge (best WebGPU support)
@@ -117,7 +140,7 @@ You can also drag the green timeline handles for precise visual control.
 
 ## Tech
 
-- Vite + TypeScript + Tailwind CSS v4
+- Vite + TypeScript + Tailwind CSS v3.4 + PostCSS/Autoprefixer
 - YouTube IFrame Player API (no backend, no tracking)
 - 6-stem separation via **demucs-rs** (Rust + WebGPU/WASM) in the browser, or **native Demucs** via optional `weblooper-stems` CLI (`uvx`)
 - Local CLI + Google Colab hand off results through the user’s **Google Drive** (same poll/load path)

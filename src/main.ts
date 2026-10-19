@@ -740,7 +740,7 @@ class WebLooper {
                 </button>
               </div>
 
-              <div class="grid grid-cols-1 lg:grid-cols-[1fr,320px] gap-6">
+              <div class="grid grid-cols-1 gap-6">
                 <!-- Player + Timeline -->
                 <div>
                   <div id="player-wrap" 
@@ -772,7 +772,7 @@ class WebLooper {
                   </div>
                 </div>
 
-                <!-- Controls Sidebar -->
+                <!-- Controls below the player -->
                 <div class="space-y-4">
                   <div class="bg-zinc-900 border border-white/10 rounded-3xl p-5">
                     <div class="flex items-center justify-between mb-4">
@@ -3759,8 +3759,8 @@ class WebLooper {
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-[1fr,320px] gap-6">
-        <!-- Left: Mixer + Timeline -->
+      <div class="grid grid-cols-1 gap-6">
+        <!-- Mixer + Timeline -->
         <div>
           <!-- Stem Mixer -->
           <div id="real-mixer-container" class="mb-4"></div>
@@ -3791,7 +3791,7 @@ class WebLooper {
           </div>
         </div>
 
-        <!-- Right: Controls Sidebar (mirrors video view) -->
+        <!-- Controls below the mixer (mirrors video view) -->
         <div class="space-y-4">
           <div class="bg-zinc-900 border border-white/10 rounded-3xl p-5">
             <div class="flex items-center justify-between mb-4">

@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "setup:browser-compat": "node scripts/browser-compat.mjs --setup",
-    "test:browser-compat": "node scripts/browser-compat.mjs"
+    "test:browser-compat": "node scripts/browser-compat.mjs",
+    "test:stem-practice": "node scripts/test-stem-practice-layout.mjs"
   },
   "devDependencies": {
     "autoprefixer": "^10.6.1",

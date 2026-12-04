@@ -3883,6 +3883,10 @@ class WebLooper {
       </div>
     `
 
+    // Keep the existing control IDs and audio state while arranging responsive tabs.
+    const { mountStemPracticeLayout } = await import('./stems/practice-layout')
+    const cleanupPracticeLayout = mountStemPracticeLayout(stemArea)
+
     // ---------- Element refs ----------
     const timeline = document.getElementById('stem-timeline-real')!
     const timeEl = document.getElementById('stem-time-current-real')!
@@ -3902,12 +3906,12 @@ class WebLooper {
     const savePresetBtn = document.getElementById('stem-save-preset-btn')!
 
     // Pitch elements (hoisted early to avoid TDZ when updatePitchUI is called in initial state)
-    const pitchLabel = document.getElementById('stem-pitch-real')!
+    const pitchLabel = document.getElementById('stem-pitch-real') as HTMLInputElement
     const pitchDecBtn = document.getElementById('stem-pitch-dec-real')!
     const pitchIncBtn = document.getElementById('stem-pitch-inc-real')!
 
     function updatePitchUI() {
-      pitchLabel.textContent = currentPitch > 0 ? `+${currentPitch}` : String(currentPitch)
+      pitchLabel.value = String(currentPitch)
       persistStemState()
     }
 
@@ -3964,6 +3968,7 @@ class WebLooper {
     }
 
     // ---------- Presets ----------
+    let presetSelectionCleared = false
     function renderStemPresets() {
       presetsListEl.innerHTML = ''
 
@@ -3974,7 +3979,7 @@ class WebLooper {
       noPresetsHint.classList.add('hidden')
 
       presets.forEach((preset, index) => {
-        const isActive = Math.abs(preset.start - loopStart) < 0.3 && Math.abs(preset.end - loopEnd) < 0.3
+        const isActive = !presetSelectionCleared && Math.abs(preset.start - loopStart) < 0.3 && Math.abs(preset.end - loopEnd) < 0.3
         const el = document.createElement('div')
         el.className = `preset-item ${isActive ? 'active' : ''}`
         el.innerHTML = `
@@ -4012,8 +4017,10 @@ class WebLooper {
     }
 
     function loadStemPreset(preset: LoopPreset) {
+      presetSelectionCleared = false
       loopStart = preset.start
       loopEnd = preset.end
+      isLooping = true
       applyLoopToPlayer()
       stemPlayer.seek(loopStart)
       if (isLooping) {
@@ -4039,6 +4046,7 @@ class WebLooper {
         !(Math.abs(p.start - newPreset.start) < 0.2 && Math.abs(p.end - newPreset.end) < 0.2)
       )
       presets.unshift(newPreset)
+      presetSelectionCleared = false
       renderStemPresets()
       persistStemState()
 
@@ -4154,10 +4162,12 @@ class WebLooper {
     })
 
     fullTrackBtn.addEventListener('click', () => {
+      presetSelectionCleared = true
       loopStart = 0
       loopEnd = decoded.duration
       isLooping = false
       applyLoopToPlayer()
+      renderStemPresets()
       stemPlayer.seek(0)
     })
 
@@ -4196,12 +4206,13 @@ class WebLooper {
 
     // ---------- Speed ----------
     const speedChips = document.getElementById('stem-speed-real-chips')!
-    const speedLabel = document.getElementById('stem-speed-real')!
+    const speedLabel = document.getElementById('stem-speed-real') as HTMLInputElement
 
     const stretchingIndicator = document.getElementById('stem-stretching-indicator')!
     const stretchingLabel = document.getElementById('stem-stretching-label')!
 
     function setSpeedControlsEnabled(enabled: boolean) {
+      speedLabel.disabled = !enabled
       ;(speedDecBtn as HTMLButtonElement).disabled = !enabled
       ;(speedIncBtn as HTMLButtonElement).disabled = !enabled
       speedChips.querySelectorAll('button').forEach(btn => {
@@ -4217,7 +4228,7 @@ class WebLooper {
 
     function updateSpeed() {
       currentRate = stemPlayer.getCurrentPlaybackRate()
-      speedLabel.textContent = currentRate.toFixed(2) + '×'
+      speedLabel.value = currentRate.toFixed(2)
       speedChips.querySelectorAll('button').forEach(btn => {
         const v = parseFloat(btn.textContent!.replace('×', ''))
         btn.classList.toggle('active', Math.abs(v - currentRate) < 0.01)
@@ -4233,6 +4244,18 @@ class WebLooper {
       stemPlayer.setPlaybackRate(rate)
       updateSpeed()
     }
+
+    speedLabel.addEventListener('change', () => {
+      const rate = Number(speedLabel.value.trim())
+      if (Number.isFinite(rate) && speedLabel.value.trim() && !stemPlayer.isPlaybackRateLocked()) {
+        setTargetSpeed(Math.round(clamp(rate, 0.25, 2) * 100) / 100)
+      } else {
+        updateSpeed()
+      }
+    })
+    speedLabel.addEventListener('keydown', event => {
+      if (event.key === 'Enter') speedLabel.blur()
+    })
 
     ;[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].forEach(s => {
       const b = document.createElement('button')
@@ -4253,6 +4276,18 @@ class WebLooper {
       const next = Math.min(2.0, Math.round((currentRate + 0.05) * 100) / 100)
       setTargetSpeed(next)
     }
+
+    pitchLabel.addEventListener('change', () => {
+      const value = pitchLabel.valueAsNumber
+      if (Number.isFinite(value) && !stemPlayer.isPlaybackRateLocked()) {
+        currentPitch = Math.round(clamp(value, -12, 12))
+        void stemPlayer.setPitch(currentPitch)
+      }
+      updatePitchUI()
+    })
+    pitchLabel.addEventListener('keydown', event => {
+      if (event.key === 'Enter') pitchLabel.blur()
+    })
 
     // Wire pitch buttons (elements were already gotten earlier)
     pitchDecBtn.onclick = () => {
@@ -4855,6 +4890,7 @@ class WebLooper {
       document.removeEventListener('keydown', keyHandler, { capture: false } as any)
       unsub()
       stemPlayer.dispose()
+      cleanupPracticeLayout()
       stemArea.remove()
       this.els.loaderSection.classList.remove('hidden')
       this.reEnableSeparateStemsButton()

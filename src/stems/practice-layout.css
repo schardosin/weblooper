@@ -1,0 +1,280 @@
+/* Viewport-sized stem workspace. Scoped so the video player is unchanged. */
+html.stem-practice-open, .stem-practice-open body { overflow: hidden; }
+.stem-practice-viewport {
+  position: fixed; inset: 0; z-index: 200;
+  height: 100vh; height: 100dvh;
+  background: #09090b; color: #f4f4f5; overflow: hidden;
+  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+.stem-practice-shell {
+  height: 100%; max-width: 1600px; margin: auto;
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 12px;
+}
+.stem-practice-shell > * { min-width: 0; }
+.stem-practice-loop-panel > .grid > div { min-width: 0; }
+.stem-practice-loop-panel .time-input { flex: 1; padding: 6px 2px; }
+.stem-practice-header { margin: 0; align-items: center; }
+.stem-practice-header .text-2xl { font-size: clamp(16px, 2.5vw, 26px); }
+.stem-practice-header > div:last-child { margin: 0; }
+.stem-practice-header button { min-height: 40px; }
+#stem-sync-drive-label { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stem-practice-tabs { display: flex; gap: 6px; padding: 4px; background: #18181b; border-radius: 16px; }
+.stem-practice-tabs button { flex: 1; min-height: 44px; padding: 6px 12px; border-radius: 12px; color: #a1a1aa; font-size: 14px; font-weight: 600; }
+.stem-practice-tabs button[aria-selected="true"] { background: #10b981; color: #052e16; }
+.stem-practice-pages, .stem-practice-pages > section { min-height: 0; min-width: 0; height: 100%; }
+.stem-practice-pages > [hidden] { display: none !important; }
+#stem-page-player { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: 12px; }
+.stem-practice-timeline { grid-column: 1 / -1; padding: 12px 14px; }
+.stem-practice-timeline > div:last-child { margin-top: 6px; }
+.stem-practice-loop-panel, .stem-practice-loops-panel { padding: 16px; background: #18181b; border: 1px solid #27272a; border-radius: 20px; min-height: 0; min-width: 0; }
+.stem-practice-loop-panel { display: flex; flex-direction: column; gap: 10px; }
+.stem-practice-loop-panel > div:first-child { margin: 0; }
+.stem-practice-loop-panel .time-input { min-width: 0; width: 100%; max-width: 100px; }
+.stem-practice-loop-panel .nudge-btn { min-height: 36px; flex-shrink: 0; }
+.stem-practice-full-track { margin: 0; min-height: 36px; }
+.stem-practice-adjustments { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 12px; }
+.stem-practice-speed, .stem-practice-pitch { margin: 0; }
+.stem-practice-adjustments button { min-width: 36px; min-height: 36px; }
+#stem-speed-real-chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+#stem-speed-real-chips .speed-chip { padding: 4px 0; font-size: 11px; }
+.stem-practice-loops-panel { display: flex; flex-direction: column; gap: 12px; }
+.stem-practice-loops-empty .stem-practice-carousel { display: none; }
+.stem-practice-loops-empty #stem-no-presets-hint { margin: auto 0; padding: 0; }
+.stem-practice-loops-panel > div:first-child { margin: 0; }
+.stem-practice-carousel { display: flex; align-items: center; gap: 8px; min-height: 0; min-width: 0; }
+.stem-practice-carousel > button { flex: 0 0 36px; height: 44px; border: 1px solid #3f3f46; border-radius: 12px; font-size: 28px; background: #27272a; }
+.stem-practice-carousel > button:disabled { opacity: .3; cursor: default; }
+.stem-practice-loop-cards { display: flex; flex: 1; gap: 10px; min-width: 0; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; padding: 4px; }
+.stem-practice-loop-cards::-webkit-scrollbar { display: none; }
+.stem-practice-loop-cards .preset-item { width: 148px; height: 148px; flex: 0 0 148px; flex-direction: column; align-items: stretch; justify-content: space-between; padding: 12px; border-radius: 16px; scroll-snap-align: start; }
+.stem-practice-loop-cards .preset-name { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.stem-practice-loop-cards .preset-time { margin: 6px 0 0; font-size: 10px; }
+.stem-practice-loop-cards .preset-actions { margin: 0; justify-content: space-between; opacity: 1; }
+.stem-practice-loop-cards button { min-width: 36px; min-height: 36px; }
+.stem-practice-transport { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid #27272a; padding-top: 10px; }
+.stem-practice-transport > div { margin: 0; }
+.stem-practice-transport > div:last-child { width: min(65%, 500px); }
+.stem-practice-transport #stem-current-time { font-size: clamp(24px, 4vh, 42px); margin: 0; }
+.stem-practice-transport button { min-height: 44px; padding: 8px; }
+#real-mixer-container, #real-lyrics-panel { height: 100%; margin: 0; }
+#real-mixer-container > div, #real-lyrics-panel > div { height: 100%; display: flex; flex-direction: column; padding: 16px; min-height: 0; }
+#real-mixer-container #mixer-close { display: none; }
+#real-mixer-container #stem-rows { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 8px; }
+#real-mixer-container #stem-rows > div { margin: 0; min-width: 0; flex-wrap: nowrap; gap: 12px; padding: 8px 12px; }
+#real-mixer-container #stem-rows > div > div:first-child { width: 80px; }
+#real-mixer-container #stem-rows > div > div:nth-child(2) { min-width: 0; }
+#real-mixer-container .stem-fader { min-width: 0; width: 100%; min-height: 30px; }
+#real-mixer-container .stem-btn-solo, #real-mixer-container .stem-btn-mute { min-height: 36px; }
+#real-lyrics-panel > div > div:first-child { flex-wrap: wrap; gap: 10px; }
+#real-lyrics-panel #lyric-segments { flex: 1; min-height: 0; max-height: none; overscroll-behavior: contain; }
+
+@media (max-width: 700px) {
+  .stem-practice-viewport { padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+  .stem-practice-shell { gap: 8px; }
+  .stem-practice-header { gap: 8px; }
+  .stem-practice-header .text-sm { font-size: 11px; }
+  .stem-practice-header button { padding: 6px 8px; }
+  #stem-sync-drive-label { max-width: 72px; }
+  .stem-practice-tabs button { font-size: 12px; padding: 4px; }
+  #stem-page-player { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: 6px; }
+  .stem-practice-timeline { padding: 6px 10px; }
+  .stem-practice-timeline > div:last-child > div:last-child { display: none; }
+  .stem-practice-loop-panel, .stem-practice-loops-panel { padding: 10px; border-radius: 16px; gap: 6px; }
+  .stem-practice-adjustments { grid-template-columns: minmax(0, 1fr) 90px; gap: 10px; }
+  .stem-practice-pitch > div:first-child { flex-direction: column; align-items: stretch; gap: 4px; }
+  #stem-pitch-real { min-width: 22px; flex: 1; }
+  .stem-practice-pitch > div:first-child > div:last-child { gap: 2px; }
+  .stem-practice-pitch > div:last-child { display: none; }
+  .stem-practice-adjustments button { min-width: 28px; min-height: 32px; }
+  .stem-practice-speed > div:first-child, .stem-practice-pitch > div:first-child { margin-bottom: 4px; }
+  #stem-speed-real-chips { gap: 2px; }
+  #stem-speed-real-chips .speed-chip { font-size: 9px; }
+  .stem-practice-loop-cards .preset-item { width: 120px; height: 120px; flex-basis: 120px; padding: 8px; }
+  .stem-practice-loop-cards .preset-name { -webkit-line-clamp: 2; }
+  .stem-practice-transport { gap: 8px; padding-top: 6px; }
+  .stem-practice-transport button { font-size: 12px; }
+  #real-mixer-container #stem-rows { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  #real-mixer-container #stem-rows > div { flex-wrap: nowrap; padding: 6px 8px; }
+  #real-mixer-container #stem-rows > div > div:first-child { width: 55px; font-size: 12px; }
+  #real-mixer-container .stem-btn-solo, #real-mixer-container .stem-btn-mute { padding: 4px 7px; }
+}
+@media (max-height: 600px) and (min-width: 701px) {
+  #stem-page-player { grid-template-rows: auto auto minmax(0, 1fr); gap: 4px; }
+  .stem-practice-timeline { padding: 0 12px; }
+  .stem-practice-timeline > div:last-child { margin-top: 2px; }
+  .stem-practice-loop-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; }
+  .stem-practice-loop-panel > div:first-child { grid-column: 1; }
+  .stem-practice-loop-panel > .grid { grid-column: 1; }
+  .stem-practice-full-track { grid-column: 2; grid-row: 1; }
+  .stem-practice-adjustments { grid-column: 2; grid-row: 2; align-self: center; }
+  .stem-practice-loops-panel { display: grid; grid-template-columns: 140px minmax(0, 1fr); align-items: center; padding: 2px 8px; gap: 8px; }
+  .stem-practice-loops-panel > div:first-child { flex-direction: column; gap: 4px; }
+  .stem-practice-carousel > button { height: 32px; }
+  .stem-practice-loop-cards .preset-item { width: 56px; height: 56px; flex-basis: 56px; padding: 2px; }
+  .stem-practice-loop-cards .preset-name { -webkit-line-clamp: 1; font-size: 11px; }
+  .stem-practice-loop-cards .preset-time { font-size: 8px; margin-top: 2px; }
+  .stem-practice-loop-cards button { min-height: 24px; min-width: 24px; padding: 2px; }
+  .stem-practice-pitch > div:first-child { flex-direction: column; gap: 4px; }
+  #stem-pitch-real { min-width: 24px; }
+  .stem-practice-timeline > div:last-child > div:last-child { display: none; }
+  .stem-practice-header > div:first-child > div:first-child { display: none; }
+  .stem-practice-transport > div:first-child > div:first-child { display: none; }
+  .stem-practice-transport #stem-current-time { font-size: 24px; }
+  .stem-practice-timeline .timeline { height: 24px; }
+  .stem-practice-timeline .nudge-btn { padding-top: 1px; padding-bottom: 1px; }
+  .stem-practice-shell { gap: 4px; }
+  .stem-practice-header .text-2xl { font-size: 18px; }
+  .stem-practice-header > div:first-child > .text-sm { display: none; }
+  .stem-practice-timeline { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+  .stem-practice-timeline .timeline { grid-column: 1; }
+  .stem-practice-timeline .timeline-time-labels { grid-column: 1; }
+  .stem-practice-timeline > div:last-child { grid-column: 2; grid-row: 1 / 3; align-self: center; }
+  .stem-practice-tabs button { min-height: 30px; }
+  .stem-practice-header button { min-height: 32px; padding-top: 4px; padding-bottom: 4px; }
+  .stem-practice-transport { padding-top: 4px; }
+  .stem-practice-loop-panel { gap: 4px; padding: 8px; }
+  .stem-practice-loop-panel .nudge-btn, .stem-practice-full-track { min-height: 28px; }
+  .stem-practice-loop-panel .time-input { padding: 4px 2px; font-size: 12px; }
+  .stem-practice-adjustments button { min-height: 28px; min-width: 28px; }
+  .stem-practice-speed > div:first-child { margin-bottom: 4px; }
+  .stem-practice-loop-panel .grid > div > div:first-child { margin-bottom: 2px; }
+  .stem-practice-adjustments { grid-template-columns: minmax(0, 1fr) 110px; }
+  .stem-practice-pitch > div:last-child { display: none; }
+  #real-mixer-container > div > div:last-child { display: none; }
+  #real-mixer-container #stem-rows > div { padding: 6px; flex-wrap: nowrap; }
+  #real-mixer-container #stem-rows > div > div:first-child { width: 55px; font-size: 12px; }
+}
+/* Player & Loops follows the compact reference; mixer and lyrics stay unchanged. */
+.stem-practice-controls-row { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 12px; min-width: 0; }
+.stem-practice-controls-row .stem-practice-loop-panel { display: flex; grid-column: auto; grid-row: auto; justify-content: center; padding: 14px; gap: 8px; }
+.stem-practice-controls-row .stem-practice-adjustments { grid-column: auto; grid-row: auto; align-self: stretch; grid-template-columns: minmax(0, 1fr) 100px; padding: 14px; background: #18181b; border: 1px solid #27272a; border-radius: 20px; align-items: center; gap: 10px; }
+.stem-practice-controls-row .stem-practice-speed { min-width: 0; }
+.stem-practice-controls-row .stem-practice-speed > div:first-child { margin: 0 0 12px; }
+.stem-practice-controls-row .stem-practice-pitch { border-left: 1px solid #3f3f46; padding-left: 10px; }
+.stem-practice-controls-row .stem-practice-pitch > div:first-child { flex-direction: column; align-items: stretch; gap: 12px; margin: 0; }
+.stem-practice-controls-row .stem-practice-pitch > div:last-child { display: none; }
+.stem-practice-controls-row #stem-pitch-real { min-width: 22px; }
+.stem-practice-controls-row .stem-practice-pitch > div:first-child > div:last-child { gap: 4px; }
+.stem-practice-controls-row #stem-speed-real-chips { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.stem-practice-controls-row #stem-speed-real-chips .speed-chip { border-radius: 9px; padding: 8px 0; font-size: 11px; min-width: 0; }
+.stem-practice-controls-row .stem-practice-fine-speed { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; gap: 6px; margin-top: 6px; width: 100%; }
+.stem-practice-controls-row .stem-practice-fine-speed button { min-height: 36px; min-width: 36px; width: 36px; height: 36px; }
+.stem-practice-fine-speed input { min-width: 0; width: 100%; height: 36px; border: 1px solid #3f3f46; border-radius: 9px; background: #09090b; color: #34d399; text-align: center; font-family: ui-monospace, monospace; }
+.stem-practice-fine-speed input:disabled { opacity: .4; }
+.stem-practice-loop-actions { display: flex; align-items: center; gap: 8px; }
+.stem-practice-clear-loop { display: flex; align-items: center; gap: 6px; border: 1px solid #52525b; border-radius: 12px; padding: 6px 12px; font-size: 12px; min-height: 36px; white-space: nowrap; }
+#stem-page-player .stem-practice-loops-panel { max-height: none; }
+.stem-practice-controls-row .stem-practice-loop-panel > .grid { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 700px) {
+  .stem-practice-controls-row .stem-practice-loop-panel > .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+#stem-page-player .stem-practice-carousel { flex: 1; }
+#stem-page-player .stem-practice-loop-cards { align-items: center; }
+#stem-page-player .preset-actions { border-top: 1px solid #3f3f46; padding-top: 4px; }
+#stem-page-player .preset-actions button { flex: 1; }
+#stem-page-player .preset-actions button + button { border-left: 1px solid #3f3f46; }
+
+@media (max-width: 700px) {
+  .stem-practice-controls-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .stem-practice-controls-row .stem-practice-loop-panel { padding: 8px 10px; }
+  .stem-practice-controls-row .stem-practice-adjustments { padding: 8px 10px; border-radius: 16px; grid-template-columns: minmax(0, 1fr) 90px; }
+  .stem-practice-controls-row .stem-practice-speed > div:first-child { margin-bottom: 4px; }
+  .stem-practice-controls-row #stem-speed-real-chips .speed-chip { font-size: 9px; padding: 5px 0; }
+  .stem-practice-controls-row .stem-practice-pitch > div:first-child { gap: 6px; }
+  .stem-practice-loop-actions { gap: 4px; }
+  .stem-practice-clear-loop { padding: 4px 8px; font-size: 10px; min-height: 30px; }
+  #stem-save-preset-btn { padding: 4px 8px; font-size: 10px; }
+  #stem-page-player .stem-practice-loops-panel { gap: 4px; }
+}
+@media (max-height: 600px) and (min-width: 701px) {
+  .stem-practice-controls-row { grid-template-columns: 320px minmax(0, 1fr); gap: 8px; }
+  .stem-practice-controls-row .stem-practice-loop-panel, .stem-practice-controls-row .stem-practice-adjustments { padding: 6px 8px; }
+  .stem-practice-controls-row .stem-practice-loop-panel { gap: 4px; }
+  .stem-practice-controls-row .stem-practice-speed > div:first-child { margin-bottom: 4px; }
+  .stem-practice-controls-row .stem-practice-loop-panel > div:first-child { flex-shrink: 0; }
+  .stem-practice-controls-row .stem-practice-loop-panel > .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  #stem-page-player .stem-practice-timeline { grid-template-columns: minmax(0, 1fr) auto; padding: 0 10px; }
+  .stem-practice-controls-row .stem-practice-fine-speed { grid-template-columns: 28px minmax(0, 1fr) 28px; }
+  .stem-practice-controls-row .stem-practice-fine-speed button { width: 28px; min-width: 28px; min-height: 28px; height: 28px; }
+  .stem-practice-controls-row .stem-practice-fine-speed input { height: 28px; }
+  .stem-practice-controls-row #stem-speed-real-chips .speed-chip { padding: 2px 0; font-size: 10px; min-height: 22px; }
+  .stem-practice-controls-row .stem-practice-pitch > div:first-child { gap: 4px; }
+  #stem-page-player .stem-practice-loops-panel { grid-template-columns: 210px minmax(0, 1fr); }
+  #stem-page-player .stem-practice-loops-empty { display: flex; flex-direction: row; align-items: center; }
+  #stem-page-player .stem-practice-loops-empty > div:first-child { flex: 1; flex-direction: row; }
+  #stem-page-player .stem-practice-loops-empty #stem-no-presets-hint { font-size: 9px; line-height: 12px; }
+  #stem-page-player .stem-practice-loop-actions { gap: 4px; }
+  #stem-page-player .stem-practice-clear-loop { font-size: 10px; padding: 4px 6px; min-height: 26px; }
+  #stem-page-player #stem-save-preset-btn { padding: 4px 6px; font-size: 10px; }
+}
+@media (max-height: 700px) and (max-width: 700px) {
+  #stem-page-player { gap: 4px; }
+  #stem-page-player .stem-practice-timeline { padding: 0 10px; }
+  #stem-page-player .timeline { height: 24px; }
+  #stem-page-player .stem-practice-controls-row { gap: 4px; }
+  #stem-page-player .stem-practice-loop-panel, #stem-page-player .stem-practice-adjustments { padding: 4px 8px; gap: 4px; }
+  #stem-page-player .stem-practice-loop-panel .nudge-btn { min-height: 28px; }
+  #stem-page-player .stem-practice-loop-panel .time-input { padding: 4px 2px; }
+  #stem-page-player .stem-practice-loop-panel .grid > div > div:first-child { margin-bottom: 2px; }
+  #stem-page-player #stem-speed-real-chips button { min-height: 24px; padding: 2px 0; }
+  #stem-page-player .stem-practice-fine-speed { grid-template-columns: 28px minmax(0, 1fr) 28px; }
+  #stem-page-player .stem-practice-fine-speed button { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
+  #stem-page-player .stem-practice-fine-speed input { height: 28px; }
+  #stem-page-player .stem-practice-loops-panel { padding: 4px 8px; }
+  #stem-page-player .stem-practice-loop-cards .preset-item { width: 76px; height: 76px; flex-basis: 76px; padding: 4px; }
+  #stem-page-player .stem-practice-loop-cards .preset-name { -webkit-line-clamp: 1; }
+  #stem-page-player .stem-practice-loop-cards button { min-height: 24px; min-width: 24px; padding: 2px; }
+}
+/* Shared bottom row for manual tempo and key controls. */
+.stem-practice-controls-row .stem-practice-adjustments { grid-template-columns: minmax(0, 1fr); }
+.stem-practice-manual-row { display: grid; grid-template-columns: minmax(0, 1fr) 140px; align-items: center; gap: 12px; margin-top: 6px; }
+.stem-practice-manual-row .stem-practice-fine-speed { margin-top: 0; }
+.stem-practice-controls-row .stem-practice-manual-row .stem-practice-pitch { border: 0; padding: 0; margin: 0; }
+.stem-practice-controls-row .stem-practice-manual-row .stem-practice-pitch > div:first-child { flex-direction: row; align-items: center; gap: 6px; }
+@media (max-width: 700px) {
+  .stem-practice-controls-row .stem-practice-adjustments { grid-template-columns: minmax(0, 1fr); }
+  .stem-practice-manual-row { grid-template-columns: minmax(0, 1fr) 122px; gap: 8px; }
+}
+@media (max-height: 600px) and (min-width: 701px) {
+  .stem-practice-controls-row .stem-practice-adjustments { grid-template-columns: minmax(0, 1fr); }
+}
+.stem-practice-controls-row .stem-practice-manual-row .stem-practice-pitch button { height: 36px; min-height: 36px; }
+@media (max-height: 700px) {
+  .stem-practice-controls-row .stem-practice-manual-row .stem-practice-pitch button { height: 28px; min-height: 28px; }
+}
+/* Equal manual speed and key fields. */
+.stem-practice-controls-row .stem-practice-manual-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stem-practice-controls-row .stem-practice-manual-row .stem-practice-pitch > .stem-practice-fine-key { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; gap: 6px; margin: 0; }
+.stem-practice-fine-key input { width: 100%; min-width: 0; height: 36px; border: 1px solid #3f3f46; border-radius: 9px; background: #09090b; color: #34d399; text-align: center; font-family: ui-monospace, monospace; }
+.stem-practice-manual-row input { appearance: textfield; -moz-appearance: textfield; }
+.stem-practice-manual-row input::-webkit-inner-spin-button, .stem-practice-manual-row input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.stem-practice-controls-row .stem-practice-manual-row .stem-practice-fine-key button { width: 36px; min-width: 36px; }
+@media (max-height: 700px) and (max-width: 700px), (max-height: 600px) and (min-width: 701px) {
+  .stem-practice-controls-row .stem-practice-manual-row .stem-practice-pitch > .stem-practice-fine-key { grid-template-columns: 28px minmax(0, 1fr) 28px; }
+  .stem-practice-controls-row .stem-practice-manual-row .stem-practice-fine-key button { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
+  .stem-practice-fine-key input { height: 28px; }
+}
+/* Fill saved-loop columns downward, then continue horizontally. */
+#stem-page-player .stem-practice-carousel { align-items: stretch; }
+#stem-page-player .stem-practice-carousel > button { height: auto; align-self: stretch; }
+#stem-page-player .stem-practice-loop-cards { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--loop-card-rows, 1), max-content); grid-auto-columns: max-content; align-content: start; align-items: start; height: 100%; }
+#stem-page-player .stem-practice-loop-cards .preset-item { transition: background-color .1s, border-color .1s; }
+#stem-page-player .stem-practice-cards-compact .preset-item { width: 76px; height: 76px; flex-basis: 76px; padding: 4px; }
+#stem-page-player .stem-practice-cards-compact .preset-name { -webkit-line-clamp: 1; font-size: 11px; }
+#stem-page-player .stem-practice-cards-compact button { min-width: 24px; min-height: 24px; padding: 2px; }
+@media (max-height: 600px) and (min-width: 701px) {
+  #stem-page-player .stem-practice-carousel { height: 100%; min-height: 0; }
+  #stem-page-player .stem-practice-loop-cards { padding: 0; }
+  #stem-page-player .stem-practice-cards-compact .preset-item { width: 48px; height: 48px; flex-basis: 48px; padding: 2px; overflow: hidden; }
+  #stem-page-player .stem-practice-cards-compact .preset-time { display: none; }
+}
+/* Shorter cards leave less unused space between details and actions. */
+#stem-page-player .stem-practice-loop-cards:not(.stem-practice-cards-compact) .preset-item { height: 110px; padding: 8px 10px; }
+#stem-page-player .stem-practice-loop-cards:not(.stem-practice-cards-compact) .preset-name { -webkit-line-clamp: 2; }
+#stem-page-player .stem-practice-loop-cards:not(.stem-practice-cards-compact) .preset-time { margin-top: 3px; }
+@media (max-width: 700px) {
+  #stem-page-player .stem-practice-loop-cards:not(.stem-practice-cards-compact) .preset-item { height: 96px; padding: 6px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stem-practice-viewport * { scroll-behavior: auto !important; transition: none !important; }
+}

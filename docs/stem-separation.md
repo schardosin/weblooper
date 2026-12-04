@@ -82,6 +82,14 @@ The worker will detect the WASM and the real inference will run.
 
 **Current state**: The WASM artifacts must be built locally (see script below) and placed in `src/vendor/demucs-rs/`. Once present, the worker loads them via proper Vite `import.meta.url` resolution. The model weights are fetched at runtime from Hugging Face (set-soft/audio_separation) when the user triggers separation.
 
+## Stem Practice Workspace
+
+Opening separated stems fills the browser viewport without requiring browser fullscreen mode. The workspace has **Player & Loops**, **Stem Mixer**, and **Lyrics** tabs. Playback controls remain visible across tabs, and switching tabs preserves the current audio and mixer settings.
+
+Saved loops appear as top-aligned square cards, filling each column downward before continuing to the right. The row count follows the available carousel height; short areas use a single horizontal row with compact cards. Previous/Next buttons stretch to the full carousel height, and native touch swiping remains available. The arrows disable at the ends and when there are no loops. Player & Loops uses a fixed 320px Loop Region panel on wider screens, leaving the remaining width for Speed/Key. Speed presets occupy two rows, followed by a full-width manual control with fixed minus/plus buttons and a flexible centered input (0.25–2.00). Phones stack the panels. Saved loops expand to fill the remaining middle height instead of stopping at a fixed height. Clear loop sits beside Save current and resets the current region to the full track with looping off; it does not delete saved loops. The mixer remains a single column of full-width stem rows. All layouts avoid vertical page scrolling. Long lyric tracks retain an independently scrolling lyric list, not a scrolling workspace. Back restores the regular workspace and releases the page scroll lock.
+
+Layout code is isolated in `src/stems/practice-layout.ts` and `practice-layout.css`; audio processing and session persistence are unchanged. To run the live browser checks, start `npm run dev`, then run `npm run test:stem-practice` in a second terminal. The test uses installed Google Chrome by default; `CURRENT_CHROMIUM_EXECUTABLE` overrides the executable and `WEBLOOPER_URL` overrides the dev URL. It checks seven viewport sizes, responsive player grouping, Clear loop, and single-column mixer rows, lyric states, loop navigation/save/delete, mixer state/reset, playback, keyboard tab navigation, and exit cleanup using generated audio buffers (no separation download needed).
+
 ## Related
 
 - Main README "Planned" section

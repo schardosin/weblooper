@@ -7,6 +7,7 @@
 import './style.css'
 import { decodeAudioFile, estimateSeparationMinutes } from './audio/decoder'
 import { StemPlayer, createStemMixerUI, type StemTrack } from './stems'
+import { decorateLibraryCard, mountWorkspaceLibrary } from './workspace-library'
 
 // ============================================
 // Types
@@ -606,7 +607,7 @@ class WebLooper {
   private renderWorkspace() {
     const app = document.querySelector<HTMLDivElement>('#app')!
     app.innerHTML = `
-      <div class="min-h-screen flex flex-col bg-[#0a0a0b] text-zinc-200">
+      <div id="workspace-root" class="min-h-screen flex flex-col bg-[#0a0a0b] text-zinc-200">
         <!-- Workspace Header — minimal, focused -->
         <header class="border-b border-white/10 bg-[#0a0a0b]/95 backdrop-blur-xl sticky top-0 z-[200]">
           <div class="max-w-[1280px] mx-auto px-6 h-14 flex items-center justify-between">
@@ -997,6 +998,7 @@ class WebLooper {
     })
 
     // Show previous stem separations + recent videos on the landing screen (survives refresh)
+    mountWorkspaceLibrary(document.getElementById('workspace-root')!)
     this.renderInitialPreviousStems()
     this.renderInitialRecentVideos()
 
@@ -1615,7 +1617,7 @@ class WebLooper {
       section.classList.remove('hidden')
       listEl.innerHTML = ''
 
-      allSessions.slice(0, 10).forEach((sess) => {
+      allSessions.forEach((sess) => {
         const row = document.createElement('div')
         row.className = 'flex items-center justify-between gap-3 bg-zinc-950 rounded-2xl px-4 py-2 border border-white/5'
 
@@ -1668,6 +1670,7 @@ class WebLooper {
           </div>
         `
 
+        decorateLibraryCard(row, { kind: 'stems', videoId: sess.youtubeVideoId, loadSelector: '.load-init' })
         row.querySelector('.load-init')?.addEventListener('click', async () => {
           const loadBtn = row.querySelector('.load-init') as HTMLButtonElement
           if (sess.source === 'cloud') {
@@ -2083,7 +2086,7 @@ class WebLooper {
       }
 
       // Re-read local after possible merge so the list reflects fresh data
-      const localEntries = this.getRecentVideoEntries(20)
+      const localEntries = this.getRecentVideoEntries(60)
 
       const localIds = new Set(localEntries.map((e: any) => e.videoId))
       const cloudOnlyIds = Object.keys(cloudStates).filter(id => !localIds.has(id))
@@ -2107,7 +2110,7 @@ class WebLooper {
       section.classList.remove('hidden')
       listEl.innerHTML = ''
 
-      allEntries.slice(0, 12).forEach((entry: any) => {
+      allEntries.slice(0, 60).forEach((entry: any) => {
         const row = document.createElement('div')
         row.className = 'flex items-center justify-between gap-3 bg-zinc-950 rounded-2xl px-4 py-2 border border-white/5'
 
@@ -2158,6 +2161,7 @@ class WebLooper {
           </div>
         `
 
+        decorateLibraryCard(row, { kind: 'videos', videoId: entry.videoId, loadSelector: '.load-recent' })
         // Load / Download
         row.querySelector('.load-recent')?.addEventListener('click', async () => {
           if (isCloudOnly) {
@@ -2258,6 +2262,7 @@ class WebLooper {
             <button class="del-recent px-2 py-1 text-xs rounded-xl border border-white/10 text-zinc-400 hover:text-rose-400">Delete</button>
           </div>
         `
+        decorateLibraryCard(row, { kind: 'videos', videoId: entry.videoId, loadSelector: '.load-recent' })
         row.querySelector('.load-recent')?.addEventListener('click', () => {
           this.els.loaderSection.classList.add('hidden')
           this.loadVideoFromUrl(entry.videoId)

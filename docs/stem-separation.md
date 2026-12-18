@@ -90,6 +90,14 @@ Saved loops appear as top-aligned square cards, filling each column downward bef
 
 Layout code is isolated in `src/stems/practice-layout.ts` and `practice-layout.css`; audio processing and session persistence are unchanged. To run the live browser checks, start `npm run dev`, then run `npm run test:stem-practice` in a second terminal. The test uses installed Google Chrome by default; `CURRENT_CHROMIUM_EXECUTABLE` overrides the executable and `WEBLOOPER_URL` overrides the dev URL. It checks seven viewport sizes, responsive player grouping, Clear loop, and single-column mixer rows, lyric states, loop navigation/save/delete, mixer state/reset, playback, keyboard tab navigation, and exit cleanup using generated audio buffers (no separation download needed).
 
+## Workspace Library
+
+The workspace start screen fills the browser viewport when no song is open, using the full width on tablets and laptops (only screens wider than 1680px are capped and centered). Recent YouTube videos and stem separations are split into **YouTube videos** and **Stem separations** tabs with item counts; the selected tab is remembered. Each tab has its own entry point: the YouTube link input and example links appear only in the YouTube tab, and the local audio-file action only in the stems tab.
+
+Items appear as large cards (YouTube thumbnail when available) placed side by side across the full width; when a row is full they wrap to the next row, and the grid scrolls top-down once the rows exceed the available height — it never scrolls sideways. Column widths stretch so whole cards fill each row without an empty strip at the edge. Scroll with a finger, the mouse wheel, or the full-height up/down buttons (which page by whole rows). Clicking a card opens it, while Load, Sync, and Delete keep their existing behavior. Phones show one card per row; very short screens switch to compact cards. Opening a video or stem session releases the viewport lock so the practice views work as before.
+
+To verify, start `npm run dev`, then run `npm run test:workspace-library`. It checks nine viewport sizes (including iPad), full-width layout, tab-scoped search, row-first wrapping with vertical-only scrolling, no unused band at the bottom, no overlapping card content, no page scrolling, up/down paging and wheel scrolling, tab memory, delete, and card opening.
+
 ## Related
 
 - Main README "Planned" section

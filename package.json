@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "setup:browser-compat": "node scripts/browser-compat.mjs --setup",
     "test:browser-compat": "node scripts/browser-compat.mjs",
-    "test:stem-practice": "node scripts/test-stem-practice-layout.mjs"
+    "test:stem-practice": "node scripts/test-stem-practice-layout.mjs",
+    "test:workspace-library": "node scripts/test-workspace-library.mjs"
   },
   "devDependencies": {
     "autoprefixer": "^10.6.1",

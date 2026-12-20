@@ -22,6 +22,7 @@ const EXPECTED_LABELS = ['Intro', 'Verse 1', 'Chorus 1', 'Verse 2', 'Chorus 2', 
 async function enter(withStructure) {
   await page.evaluate(async ({ withStructure, DURATION, SECTIONS }) => {
     localStorage.removeItem('weblooper_snap_mode')
+    localStorage.removeItem('weblooper_loops_panel')
     for (const k of Object.keys(localStorage)) if (k.startsWith('weblooper_stem_state_')) localStorage.removeItem(k)
     document.querySelector('#exit-stem-real')?.click()
     const app = window.__testApp
@@ -82,6 +83,27 @@ try {
   assert.equal(await endValue(), '1:04')
   assert.deepEqual(await selectedIds(), [])
   console.log('PASS tap section loops it; tap again clears')
+
+  // The Song Map sits above every page: tapping works while Lyrics is showing.
+  await page.locator('#stem-tab-lyrics').click()
+  await block('Solo').click()
+  assert.equal(await startValue(), '0:48')
+  assert.equal(await endValue(), '0:56')
+  assert.equal(await loopText(), 'LOOP ON')
+  await block('Solo').click()
+  assert.equal(await loopText(), 'LOOP OFF')
+  await page.locator('#stem-tab-mixer').click()
+  console.log('PASS Song Map works from any page')
+
+  // With Player & Loops closed, the strip names the section.
+  await page.locator('#stem-loops-close').click()
+  await block('Solo').click()
+  assert.equal(await page.locator('#stem-strip-loop').textContent(), 'Solo · 0:48–0:56')
+  assert.equal(await page.locator('#stem-loops-strip').getAttribute('data-looping'), 'true')
+  await block('Solo').click()
+  assert.equal(await page.locator('#stem-strip-loop').textContent(), 'Full track')
+  await page.locator('#stem-loops-strip').click()
+  console.log('PASS the closed-panel strip shows the Song Map section')
 
   // Shift-click extends a contiguous range, independent of click order.
   await block('Chorus 2').click()
@@ -165,7 +187,7 @@ try {
       const area = document.querySelector('#stem-practice-area')
       const strip = document.querySelector('#songmap-strip').getBoundingClientRect()
       const timeline = document.querySelector('#stem-timeline-real').getBoundingClientRect()
-      const panel = document.querySelector('#stem-page-player').getBoundingClientRect()
+      const panel = document.querySelector('.stem-practice-mapbar').getBoundingClientRect()
       const controls = [...document.querySelectorAll('#stem-songmap button')].filter(el => el.getClientRects().length).every(el => {
         const r = el.getBoundingClientRect()
         return r.left >= panel.left - 1 && r.right <= panel.right + 1 && r.top >= panel.top - 1 && r.bottom <= panel.bottom + 1

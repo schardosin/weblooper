@@ -3979,7 +3979,10 @@ class WebLooper {
 
     // Keep the existing control IDs and audio state while arranging responsive tabs.
     const { mountStemPracticeLayout } = await import('./stems/practice-layout')
-    const cleanupPracticeLayout = mountStemPracticeLayout(stemArea)
+    const practiceLayout = mountStemPracticeLayout(stemArea, {
+      initialPage: sessionMeta?.tabSheet ? 'tabs' : 'mixer',
+      formatTime: (t: number) => formatTime(t),
+    })
 
     // ---------- Element refs ----------
     const timeline = document.getElementById('stem-timeline-real')!
@@ -4078,6 +4081,22 @@ class WebLooper {
       if (rLabel) {
         rLabel.textContent = isLooping ? 'Restart Loop' : 'Restart'
       }
+      updateLoopSummary()
+    }
+
+    /** One source for the collapsed Player & Loops strip (loop label, range, loop on/off, speed). */
+    function updateLoopSummary() {
+      try {
+        const dist = (p: LoopPreset) => Math.abs(p.start - loopStart) + Math.abs(p.end - loopEnd)
+        const active = presetSelectionCleared ? undefined : presets
+          .filter(p => Math.abs(p.start - loopStart) < 0.3 && Math.abs(p.end - loopEnd) < 0.3)
+          .sort((a, b) => dist(a) - dist(b))[0]
+        const label = (active ? active.name : null) ?? songMap?.getSelectionLabel() ?? null
+        const fullTrack = loopStart <= 0.05 && loopEnd >= decoded.duration - 0.05
+        practiceLayout.setSummary({ label, start: loopStart, end: loopEnd, looping: isLooping, fullTrack, rate: currentRate })
+      } catch {
+        // Called before presets/rate are initialised; the final call at mount fills it in.
+      }
     }
 
     function applyLoopToPlayer() {
@@ -4086,6 +4105,7 @@ class WebLooper {
       updateLoopUI()
       persistStemState()
       songMap?.setLoop()
+      updateLoopSummary()
     }
 
     // ---------- Presets ----------
@@ -4095,6 +4115,7 @@ class WebLooper {
 
       if (presets.length === 0) {
         noPresetsHint.classList.remove('hidden')
+        updateLoopSummary()
         return
       }
       noPresetsHint.classList.add('hidden')
@@ -4135,6 +4156,7 @@ class WebLooper {
 
         presetsListEl.appendChild(el)
       })
+      updateLoopSummary()
     }
 
     function loadStemPreset(preset: LoopPreset) {
@@ -4600,6 +4622,7 @@ class WebLooper {
       if (!stemPlayer.isCurrentlyStretching() && !stemPlayer.getPendingPlaybackRate()) {
         persistStemState()
       }
+      updateLoopSummary()
     }
 
     function setTargetSpeed(rate: number) {
@@ -5288,7 +5311,12 @@ class WebLooper {
           }
           break
         case 'escape':
+          practiceLayout.closeOverlay()
           this.hideShortcuts()
+          break
+        case 'p':
+          ev.preventDefault()
+          practiceLayout.togglePanel()
           break
         case '?':
           ev.preventDefault()
@@ -5373,7 +5401,7 @@ class WebLooper {
       tabView?.destroy()
       if ((window as any).__weblooperTabView === tabView) delete (window as any).__weblooperTabView
       stemPlayer.dispose()
-      cleanupPracticeLayout()
+      practiceLayout.cleanup()
       stemArea.remove()
       this.els.loaderSection.classList.remove('hidden')
       this.reEnableSeparateStemsButton()
@@ -5382,6 +5410,7 @@ class WebLooper {
       this.renderInitialRecentVideos()
     })
 
+    updateLoopSummary()
     this.hideStemSessionLoading()
     console.log('%c[weblooper] Real stems loaded into StemPlayer (full controls + presets)', 'color:#166534')
   }

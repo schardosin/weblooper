@@ -10,6 +10,11 @@ import type { SongStructure } from '../structure/types'
 import { buildTickLookup, extractPlayedBars, extractTrackNotes } from './score-extract'
 import type { AlignResult, PlayedBar, ScoreNote } from './align'
 import { isValidTabSheet, tabFormatFromName, type SyncConfidence, type TabAnchor, type TabFormat, type TabSheetMeta, type TabSyncPoint } from './types'
+import { audioToTabMs } from './time-map'
+import {
+  NOTE_SPEEDS, NOTE_SPEED_LABELS, loadDisplay, loadNoteSpeed, mountHighway, saveDisplay, saveNoteSpeed,
+  type HighwayHandle, type NoteSpeed, type TabDisplay,
+} from './highway-view'
 
 export const TAB_VIEW_STATES = ['empty', 'loading', 'track-select', 'aligning', 'ready', 'error'] as const
 export type TabViewState = (typeof TAB_VIEW_STATES)[number]
@@ -48,6 +53,13 @@ export interface TabViewHandle {
   getState(): TabViewState
   /** Played-bar index (0-based) the cursor is in. */
   getCursorBar(): number
+  /** View actually shown: the saved choice, or 2D when this tab can't be drawn in 3D. */
+  getDisplay(): TabDisplay
+  setDisplay(d: TabDisplay): void
+  /** Tab-score time (ms) for the current stem time, as drawn by the 3D highway. */
+  getTabTimeMs(): number
+  /** Frames the 3D highway has drawn (test hook). */
+  getHighwayFrames(): number
   readonly api: alphaTab.AlphaTabApi | null
   destroy(): void
 }
@@ -105,6 +117,14 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
   let persistTimer: ReturnType<typeof setTimeout> | null = null
   let visibility: ResizeObserver | null = null
   let storage: Storage | null = null
+  let display: TabDisplay = loadDisplay()
+  let noteSpeed: NoteSpeed = loadNoteSpeed()
+  let highway: HighwayHandle | null = null
+  let arrangement: any | null = null
+  /** This tab can't be drawn in 3D (no stringed staff, model failed, no canvas). */
+  let fallback2d = false
+  let hwMsg = ''
+  const NO_3D = "This tab can't be shown in 3D — showing it in 2D."
   const getStorage = async () => (storage ??= (await import('../stems')) as unknown as Storage)
 
   container.classList.add('tab-view')
@@ -123,6 +143,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
         <div class="tab-empty-note">Tab files stay on this device and in your own Google Drive.</div>
       </div>
       <div class="tab-tracks" data-role="tracks" hidden></div>
+      <div class="tab-highway" data-role="highway" hidden></div>
       <div class="tab-scroll" data-role="scroll" hidden><div class="tab-surface" data-role="surface"></div></div>
     </div>
     <input type="file" accept="${TAB_ACCEPT}" data-role="file" hidden>
@@ -130,6 +151,8 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
   const q = <T extends HTMLElement>(role: string) => container.querySelector<T>(`[data-role="${role}"]`)!
   const toolbar = q('toolbar'), status = q('status'), empty = q('empty'), tracksEl = q('tracks'), adjustEl = q('adjust')
   const scroll = q('scroll'), surface = q('surface'), fileInput = q<HTMLInputElement>('file')
+  const highwayEl = q('highway')
+  const effectiveDisplay = (): TabDisplay => (fallback2d ? '2d' : display)
   q<HTMLAnchorElement>('songsterr').href = `https://www.songsterr.com/?pattern=${encodeURIComponent(opts.title.replace(/^YouTube — /, ''))}`
 
   function setState(next: TabViewState, msg = '') {
@@ -142,8 +165,12 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
   function render() {
     empty.hidden = state !== 'empty' && !(state === 'error' && !score)
     tracksEl.hidden = state !== 'track-select'
-    scroll.hidden = !score || state === 'track-select' || state === 'loading'
-    const showToolbar = !!score && state !== 'track-select' && state !== 'loading'
+    const scoreVisible = !!score && state !== 'track-select' && state !== 'loading'
+    const eff = effectiveDisplay()
+    scroll.hidden = !scoreVisible || eff !== '2d'
+    highwayEl.hidden = !scoreVisible || eff !== '3d'
+    highway?.setActive(scoreVisible && eff === '3d')
+    const showToolbar = scoreVisible
     toolbar.hidden = !showToolbar
     if (showToolbar) {
       const track = score!.tracks[trackIndex]
@@ -154,6 +181,11 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
       toolbar.innerHTML = `
         <div class="tab-title"><span class="tab-file" title="${esc(sheet?.fileName ?? '')}">${esc(sheet?.fileName ?? 'Tab')}</span><span class="tab-track">${esc(track?.name || `Track ${trackIndex + 1}`)}</span>${badge}</div>
         <div class="tab-actions">
+          <div class="tab-seg" role="group" aria-label="Tab view">
+            <button type="button" class="tab-btn" data-action="display" data-display="3d" aria-pressed="${eff === '3d'}" ${fallback2d ? 'disabled title="This tab can&#39;t be shown in 3D"' : 'title="3D note highway"'}>3D</button>
+            <button type="button" class="tab-btn" data-action="display" data-display="2d" aria-pressed="${eff === '2d'}" title="2D tablature">2D</button>
+          </div>
+          ${eff === '3d' ? `<select class="tab-speed" data-role="note-speed" aria-label="Note speed" title="How fast notes travel on the 3D highway">${(Object.keys(NOTE_SPEEDS) as NoteSpeed[]).map(k => `<option value="${k}" ${k === noteSpeed ? 'selected' : ''}>${NOTE_SPEED_LABELS[k]}</option>`).join('')}</select>` : ''}
           <button type="button" class="tab-btn" data-action="adjust" aria-pressed="${adjustOpen}">Adjust</button>
           <button type="button" class="tab-btn" data-action="realign" title="Re-run auto-sync. Uses the current loop as the search window">Re-align</button>
           <button type="button" class="tab-btn" data-action="replace">Replace</button>
@@ -163,6 +195,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     let statusHtml = ''
     if (state === 'loading') statusHtml = '<span class="tab-spinner"></span><span>Reading tab file…</span>'
     else if (state === 'aligning') statusHtml = `<span class="tab-spinner"></span><span>${alignLabel} ${Math.round(progress * 100)}%</span>`
+    else if (state === 'ready' && hwMsg) statusHtml = `<span class="tab-note">${esc(hwMsg)}</span>`
     else if (state === 'error') statusHtml = `<span class="tab-error">${esc(message)}</span>${score ? '' : '<button type="button" class="tab-btn" data-action="import">Choose another file</button>'}`
     status.innerHTML = statusHtml
     status.hidden = !statusHtml
@@ -351,6 +384,9 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     const lookup = buildTickLookup(score)
     playedBars = extractPlayedBars(lookup)
     notes = extractTrackNotes(score, index, lookup, playedBars)
+    await ensureHighwayModel(index, lookup)
+    if (destroyed || !score) return
+    pushHighwayTime()
     const a = ensureApi()
     const loaded = await new Promise<boolean>(resolve => {
       const done = () => resolve(true)
@@ -370,6 +406,49 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     }
     applySyncPoints(provisionalPoints())
     await runAlignment()
+  }
+
+  /** fretfall's highway model for this track; falls back to 2D when it can't be built. */
+  async function ensureHighwayModel(index: number, lookup: ReturnType<typeof buildTickLookup>) {
+    let built: { arrangement: any } | null = null
+    try {
+      const { buildArrangement } = await import('./fretfall/song-from-score')
+      built = buildArrangement(score!, lookup, index)
+    } catch (e) { console.warn('[tabs] could not load the 3D highway', e) }
+    if (!built) {
+      arrangement = null
+      highway?.setModel(null)
+      fallback2d = true
+      hwMsg = NO_3D
+      return
+    }
+    highway ??= mountHighway(highwayEl, noteSpeed)
+    if (!highway) { arrangement = null; fallback2d = true; hwMsg = NO_3D; return }
+    arrangement = built.arrangement
+    fallback2d = false
+    hwMsg = ''
+    highway.setModel(arrangement)
+  }
+
+  function currentPoints(): TabSyncPoint[] {
+    return sheet?.syncPoints.length ? sheet.syncPoints : playedBars.length ? provisionalPoints() : []
+  }
+  function tabTimeMs(): number {
+    return audioToTabMs(currentPoints(), playedBars, lastTimeMs)
+  }
+  function pushHighwayTime() {
+    if (!highway || !arrangement) return
+    highway.setTabTime(tabTimeMs() / 1000, opts.player.isPlaying())
+  }
+
+  function setDisplay(next: TabDisplay) {
+    if (next === '3d' && fallback2d) return
+    const wasHidden = scroll.clientWidth === 0
+    display = next
+    saveDisplay(next)
+    render()
+    if (next === '2d' && wasHidden && api?.score) { try { api.render() } catch {} }
+    pushTime(lastTimeMs)
   }
 
   /** Before alignment finishes: the tab's own tempo, bar 0 at the first downbeat. */
@@ -476,6 +555,10 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     api?.destroy()
     api = null
     output = null
+    highway?.setModel(null)
+    arrangement = null
+    fallback2d = false
+    hwMsg = ''
     visibility?.disconnect()
     visibility = null
     surface.innerHTML = ''
@@ -486,6 +569,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
   function pushTime(ms: number) {
     lastTimeMs = ms
     output?.updatePosition(ms)
+    pushHighwayTime()
   }
 
   // ---------- events ----------
@@ -496,6 +580,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     if (action === 'import' || action === 'replace') { fileInput.value = ''; fileInput.click() }
     else if (action === 'remove') void removeTab()
     else if (action === 'realign') void runAlignment(opts.getSectionWindow())
+    else if (action === 'display') setDisplay(btn.dataset.display === '2d' ? '2d' : '3d')
     else if (action === 'adjust') { adjustOpen = !adjustOpen; render() }
     else if (action === 'adjust-done') { adjustOpen = false; render() }
     else if (action === 'nudge') nudge(Number(btn.dataset.delta) || 0)
@@ -506,6 +591,13 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
       const picked = tracksEl.querySelector<HTMLInputElement>('input[name="tab-track"]:checked')
       void showTrack(Number(picked?.value ?? 0), true)
     }
+  })
+  container.addEventListener('change', ev => {
+    const sel = (ev.target as HTMLElement).closest<HTMLSelectElement>('[data-role="note-speed"]')
+    if (!sel || !(sel.value in NOTE_SPEEDS)) return
+    noteSpeed = sel.value as NoteSpeed
+    saveNoteSpeed(noteSpeed)
+    highway?.setNoteSpeed(noteSpeed)
   })
   fileInput.addEventListener('change', () => { const f = fileInput.files?.[0]; if (f) void importFile(f) })
   container.addEventListener('dragover', ev => { ev.preventDefault(); container.classList.add('tab-drop') })
@@ -562,6 +654,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
       if (adjustOpen && targetBar === null) updateSetBarLabel()
     },
     setPlaying(playing: boolean) {
+      pushHighwayTime()
       if (!api || !output) return
       try { if (playing) api.play(); else api.pause() } catch {}
     },
@@ -572,6 +665,10 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     },
     getState: () => state,
     getCursorBar: () => barAtTime(lastTimeMs),
+    getDisplay: () => effectiveDisplay(),
+    setDisplay,
+    getTabTimeMs: () => tabTimeMs(),
+    getHighwayFrames: () => highway?.getFrames() ?? 0,
     /** Debug/test hook: underlying alphaTab API. */
     get api() { return api },
     destroy() {
@@ -583,6 +680,8 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
       worker = null
       try { api?.destroy() } catch {}
       api = null
+      highway?.destroy()
+      highway = null
       container.innerHTML = ''
     },
   }

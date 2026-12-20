@@ -1,14 +1,53 @@
 import './practice-layout.css'
 
-const TABS = [
-  { id: 'player', label: 'Player & Loops' },
+export const STEM_PAGES = ['mixer', 'tabs', 'lyrics'] as const
+export type StemPage = (typeof STEM_PAGES)[number]
+
+const TABS: { id: StemPage; label: string }[] = [
   { id: 'mixer', label: 'Stem Mixer' },
   { id: 'tabs', label: 'Tabs' },
   { id: 'lyrics', label: 'Lyrics' },
-] as const
+]
+
+/** Docked open/closed state of the Player & Loops panel (wide screens only). */
+export const PANEL_KEY = 'weblooper_loops_panel'
+export type PanelState = 'open' | 'closed'
+/** Docked beside the page on wide screens; an overlay over the page area otherwise. */
+export type PanelMode = 'docked' | 'overlay'
+const DOCK_QUERY = '(min-width: 1024px)'
+
+/** What the collapsed strip shows; built by the caller from one place. */
+export interface LoopSummary {
+  label: string | null
+  start: number
+  end: number
+  looping: boolean
+  fullTrack: boolean
+  rate: number
+}
+
+export interface StemPracticeLayout {
+  cleanup(): void
+  selectPage(p: StemPage): void
+  getPage(): StemPage
+  setPanelOpen(open: boolean): void
+  togglePanel(): void
+  isPanelOpen(): boolean
+  getPanelMode(): PanelMode
+  /** Closes the overlay panel if open; returns whether it did. */
+  closeOverlay(): boolean
+  setSummary(s: LoopSummary): void
+}
+
+function readStored(): PanelState {
+  try { return localStorage.getItem(PANEL_KEY) === 'closed' ? 'closed' : 'open' } catch { return 'open' }
+}
+function writeStored(s: PanelState) {
+  try { localStorage.setItem(PANEL_KEY, s) } catch {}
+}
 
 /** Reuse the existing controls and their listeners; changing tabs never reloads audio. */
-export function mountStemPracticeLayout(area: HTMLElement): () => void {
+export function mountStemPracticeLayout(area: HTMLElement, opts: { initialPage: StemPage; formatTime: (t: number) => string }): StemPracticeLayout {
   const get = (id: string) => area.querySelector<HTMLElement>(`#${id}`)!
   const header = area.firstElementChild as HTMLElement
   const mixer = get('real-mixer-container')
@@ -48,7 +87,7 @@ export function mountStemPracticeLayout(area: HTMLElement): () => void {
   speed.classList.add('stem-practice-speed')
   pitch.classList.add('stem-practice-pitch')
   fullTrack.classList.add('stem-practice-full-track')
-  // Mixer and lyrics have their own tabs, not stacked above the timeline.
+  // Mixer, tabs and lyrics get their own pages.
   mixer.remove()
   lyrics.remove()
   tabPanel?.remove()
@@ -86,7 +125,6 @@ export function mountStemPracticeLayout(area: HTMLElement): () => void {
   speedInput.setAttribute('aria-label', 'Playback speed')
   speedInput.value = oldSpeedValue.textContent!.replace('×', '')
   oldSpeedValue.replaceWith(speedInput)
-  // Keep fine tempo controls available without crowding the preset row in the mockup.
   const oldPitchValue = pitch.querySelector<HTMLElement>('#stem-pitch-real')!
   const pitchInput = document.createElement('input')
   pitchInput.id = oldPitchValue.id
@@ -117,19 +155,31 @@ export function mountStemPracticeLayout(area: HTMLElement): () => void {
   const shell = document.createElement('div')
   shell.className = 'stem-practice-shell'
   shell.innerHTML = `
+    <section class="stem-practice-mapbar" aria-label="Song map and timeline"></section>
     <nav class="stem-practice-tabs" role="tablist" aria-label="Stem practice views">
       ${TABS.map(tab => `<button type="button" role="tab" id="stem-tab-${tab.id}"
-        aria-controls="stem-page-${tab.id}" aria-selected="${tab.id === 'player'}"
-        tabindex="${tab.id === 'player' ? 0 : -1}">${tab.label}</button>`).join('')}
+        aria-controls="stem-page-${tab.id}" aria-selected="false" tabindex="-1">${tab.label}</button>`).join('')}
     </nav>
-    <div class="stem-practice-pages">
-      ${TABS.map(tab => `<section role="tabpanel" id="stem-page-${tab.id}"
-        aria-labelledby="stem-tab-${tab.id}" ${tab.id === 'player' ? '' : 'hidden'}></section>`).join('')}
+    <div class="stem-practice-workspace">
+      <div class="stem-practice-pages">
+        ${TABS.map(tab => `<section role="tabpanel" id="stem-page-${tab.id}"
+          aria-labelledby="stem-tab-${tab.id}" hidden></section>`).join('')}
+      </div>
+      <aside id="stem-loops-panel" class="stem-practice-side" aria-label="Player &amp; Loops">
+        <div class="stem-practice-side-head"><span>PLAYER &amp; LOOPS</span><button type="button" id="stem-loops-close" class="nudge-btn" aria-label="Close Player &amp; Loops" title="Close (P)">✕</button></div>
+        <div class="stem-practice-side-body"></div>
+      </aside>
+      <button type="button" id="stem-loops-strip" class="stem-practice-strip" aria-controls="stem-loops-panel">
+        <span id="stem-strip-dot" class="stem-strip-dot" aria-hidden="true"></span>
+        <span id="stem-strip-loop" class="stem-strip-loop">Full track</span>
+        <span id="stem-strip-rate" class="stem-strip-rate">1×</span>
+      </button>
     </div>
     <footer class="stem-practice-transport" aria-label="Playback controls"></footer>
   `
   shell.prepend(header)
-  shell.querySelector('#stem-page-player')!.append(songMap, timelineGroup, controlsRow, loopsPanel)
+  shell.querySelector('.stem-practice-mapbar')!.append(songMap, timelineGroup)
+  shell.querySelector('.stem-practice-side-body')!.append(controlsRow, loopsPanel)
   shell.querySelector('#stem-page-mixer')!.append(mixer)
   shell.querySelector('#stem-page-lyrics')!.append(lyrics)
   if (tabPanel) shell.querySelector('#stem-page-tabs')!.append(tabPanel)
@@ -137,16 +187,30 @@ export function mountStemPracticeLayout(area: HTMLElement): () => void {
   barCounter.id = 'stem-bar-counter'
   time.append(barCounter)
   shell.querySelector('footer')!.append(time, play)
+
+  // Header toggle for the side panel.
+  const toggle = document.createElement('button')
+  toggle.type = 'button'
+  toggle.id = 'stem-loops-toggle'
+  toggle.className = 'text-sm flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-white/10'
+  toggle.setAttribute('aria-controls', 'stem-loops-panel')
+  toggle.title = 'Player & Loops (P)'
+  toggle.innerHTML = '<span>Loops</span>'
+  ;(header.lastElementChild as HTMLElement).prepend(toggle)
+
   area.replaceChildren(shell)
   area.className = 'stem-practice-viewport'
 
+  // ---------- Pages ----------
   const tabs = Array.from(shell.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+  let page: StemPage = opts.initialPage
   const selectTab = (index: number, focus = false) => {
     tabs.forEach((tab, i) => {
       tab.setAttribute('aria-selected', String(i === index))
       tab.tabIndex = i === index ? 0 : -1
       get(tab.getAttribute('aria-controls')!).hidden = i !== index
     })
+    page = TABS[index].id
     if (focus) tabs[index].focus()
   }
   tabs.forEach((tab, index) => {
@@ -163,60 +227,97 @@ export function mountStemPracticeLayout(area: HTMLElement): () => void {
       selectTab(next, true)
     }
   })
+  const selectPage = (p: StemPage) => selectTab(Math.max(0, TABS.findIndex(t => t.id === p)))
+  selectPage(opts.initialPage)
 
+  // ---------- Saved loops ----------
   const list = get('stem-presets-list')
   list.className = 'stem-practice-loop-cards'
   list.setAttribute('aria-label', 'Saved loops')
-  const carousel = document.createElement('div')
-  carousel.className = 'stem-practice-carousel'
-  const previous = document.createElement('button')
-  const next = document.createElement('button')
-  previous.type = next.type = 'button'
-  previous.setAttribute('aria-label', 'Previous saved loops')
-  next.setAttribute('aria-label', 'Next saved loops')
-  previous.textContent = '‹'
-  next.textContent = '›'
-  list.before(carousel)
-  carousel.append(previous, list, next)
-  const updateCardRows = () => {
-    const card = list.firstElementChild as HTMLElement | null
-    if (!card || !carousel.clientHeight) return
-    list.classList.toggle('stem-practice-cards-compact', carousel.clientHeight < (matchMedia('(max-width: 700px)').matches ? 104 : 118))
-    const styles = getComputedStyle(list)
-    const gap = parseFloat(styles.rowGap) || 0
-    const padding = (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0)
-    const rows = Math.max(1, Math.floor((carousel.clientHeight - padding + gap) / (card.getBoundingClientRect().height + gap)))
-    list.style.setProperty('--loop-card-rows', String(rows))
-  }
-  const updateArrows = () => {
-    loopsPanel.classList.toggle('stem-practice-loops-empty', list.children.length === 0)
-    updateCardRows()
-    previous.disabled = list.scrollLeft <= 5
-    next.disabled = list.scrollLeft + list.clientWidth >= list.scrollWidth - 1
-  }
-  const move = (direction: number) => list.scrollBy({
-    left: direction * list.clientWidth,
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-  })
-  previous.onclick = () => move(-1)
-  next.onclick = () => move(1)
-  list.addEventListener('scroll', updateArrows, { passive: true })
-  const resize = new ResizeObserver(updateArrows)
-  resize.observe(list)
-  resize.observe(carousel)
-  const cards = new MutationObserver(updateArrows)
+  const updateEmpty = () => loopsPanel.classList.toggle('stem-practice-loops-empty', list.children.length === 0)
+  const cards = new MutationObserver(updateEmpty)
   cards.observe(list, { childList: true })
+  updateEmpty()
+
+  // ---------- Player & Loops panel ----------
+  const workspace = shell.querySelector<HTMLElement>('.stem-practice-workspace')!
+  const panel = shell.querySelector<HTMLElement>('#stem-loops-panel')!
+  const strip = shell.querySelector<HTMLButtonElement>('#stem-loops-strip')!
+  const closeBtn = shell.querySelector<HTMLButtonElement>('#stem-loops-close')!
+  const stripLoop = shell.querySelector<HTMLElement>('#stem-strip-loop')!
+  const stripRate = shell.querySelector<HTMLElement>('#stem-strip-rate')!
+  const dock = matchMedia(DOCK_QUERY)
+  let mode: PanelMode = dock.matches ? 'docked' : 'overlay'
+  let open = mode === 'docked' ? readStored() === 'open' : false
+
+  function apply() {
+    workspace.dataset.mode = mode
+    workspace.dataset.panel = open ? 'open' : 'closed'
+    panel.hidden = !open
+    panel.inert = !open
+    strip.hidden = open
+    strip.setAttribute('aria-expanded', String(open))
+    toggle.setAttribute('aria-expanded', String(open))
+    toggle.classList.toggle('stem-loops-toggle-on', open)
+  }
+  function setPanelOpen(v: boolean) {
+    const focusInside = panel.contains(document.activeElement)
+    // The media 'change' event can lag a resize; read the query directly.
+    mode = dock.matches ? 'docked' : 'overlay'
+    open = v
+    if (mode === 'docked') writeStored(open ? 'open' : 'closed')
+    apply()
+    if (mode === 'overlay') {
+      if (open) closeBtn.focus()
+      else if (focusInside) strip.focus()
+    }
+  }
+  const onDockChange = () => {
+    mode = dock.matches ? 'docked' : 'overlay'
+    open = mode === 'docked' ? readStored() === 'open' : false
+    apply()
+  }
+  dock.addEventListener('change', onDockChange)
+  strip.addEventListener('click', () => setPanelOpen(true))
+  closeBtn.addEventListener('click', () => setPanelOpen(false))
+  toggle.addEventListener('click', () => setPanelOpen(!open))
+  apply()
+
+  function setSummary(s: LoopSummary) {
+    const fmt = opts.formatTime
+    const text = !s.looping && s.fullTrack ? 'Full track' : `${s.label ? s.label + ' · ' : ''}${fmt(s.start)}–${fmt(s.end)}`
+    const rate = `${Number(s.rate.toFixed(2))}×`
+    stripLoop.textContent = text
+    stripRate.textContent = rate
+    strip.dataset.looping = String(s.looping)
+    strip.setAttribute('aria-label', `Open Player & Loops — ${text}, loop ${s.looping ? 'on' : 'off'}, speed ${rate}`)
+    strip.title = `${text} · ${rate}`
+    toggle.title = `Player & Loops (P) — ${text} · ${rate}`
+  }
 
   document.documentElement.classList.add('stem-practice-open')
   // Also release the viewport lock if routing removes the workspace instead of using Back.
   const removed = new MutationObserver(() => { if (!area.isConnected) cleanup() })
   removed.observe(document.body, { childList: true, subtree: true })
   function cleanup() {
-    resize.disconnect()
     cards.disconnect()
     removed.disconnect()
+    dock.removeEventListener('change', onDockChange)
     document.documentElement.classList.remove('stem-practice-open')
   }
-  updateArrows()
-  return cleanup
+  return {
+    cleanup,
+    selectPage,
+    getPage: () => page,
+    setPanelOpen,
+    togglePanel: () => setPanelOpen(!open),
+    isPanelOpen: () => open,
+    getPanelMode: () => mode,
+    closeOverlay() {
+      if (mode !== 'overlay' || !open) return false
+      setPanelOpen(false)
+      return true
+    },
+    setSummary,
+  }
 }

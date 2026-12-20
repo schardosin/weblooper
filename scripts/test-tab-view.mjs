@@ -6,7 +6,7 @@ import { chromium } from 'playwright'
 // persist across re-entry, remove, and fit 7 viewports without page scrolling.
 const browser = await chromium.launch({ headless: true, channel: process.env.CURRENT_CHROMIUM_EXECUTABLE ? undefined : 'chrome', executablePath: process.env.CURRENT_CHROMIUM_EXECUTABLE })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-page.on('pageerror', error => console.error('pageerror:', error.message))
+page.on('pageerror', error => console.error('pageerror:', error.stack))
 page.on('dialog', dialog => dialog.accept())
 await page.route('**/src/main.ts*', async route => {
   const response = await route.fetch()
@@ -73,6 +73,7 @@ const syncPoints = () => page.evaluate(() => {
 try {
   await page.goto(base)
   await page.waitForFunction(() => window.__testApp)
+  await page.evaluate(() => { localStorage.removeItem('weblooper_tab_display'); localStorage.removeItem('weblooper_tab_note_speed'); localStorage.removeItem('weblooper_loops_panel') })
   await enter({ fresh: true })
 
   // Empty state.
@@ -92,7 +93,6 @@ try {
   // Import the fixture → render → auto-sync.
   await page.setInputFiles('#real-tab-panel input[type=file]', FIXTURE)
   await page.waitForFunction(() => document.querySelector('#real-tab-panel').dataset.state === 'ready', null, { timeout: 30000 })
-  await page.waitForFunction(() => document.querySelectorAll('#real-tab-panel .tab-surface svg').length > 0, null, { timeout: 15000 })
   const conf = await page.locator('#real-tab-panel [data-role="badge"]').getAttribute('data-confidence')
   assert(['high', 'medium'].includes(conf), `confidence badge high/medium (got ${conf})`)
   const points = await syncPoints()
@@ -102,7 +102,86 @@ try {
   assert(Math.max(...errs) <= 60, `all bars within 60 ms (max ${Math.max(...errs).toFixed(0)} ms)`)
   const applied = await page.evaluate(() => window.__weblooperTabView && document.querySelector('#real-tab-panel .tab-surface') && true)
   assert(applied)
-  console.log(`PASS fixture imported, rendered and synced (${conf}; max bar error ${Math.max(...errs).toFixed(0)} ms)`)
+  console.log(`PASS fixture imported and synced (${conf}; max bar error ${Math.max(...errs).toFixed(0)} ms)`)
+
+  // ---------- 3D highway: default view ----------
+  const tv = (fn, ...args) => page.evaluate(([fn, args]) => window.__weblooperTabView[fn](...args), [fn, args])
+  assert.equal(await tv('getDisplay'), '3d', '3D is the default view')
+  const canvas = page.locator('#real-tab-panel .tab-highway canvas')
+  assert(await canvas.isVisible(), 'highway canvas visible')
+  const box = await canvas.boundingBox()
+  assert(box.width > 100 && box.height > 100, `canvas has a size (${box.width}x${box.height})`)
+  assert(await page.locator('#real-tab-panel .tab-scroll').isHidden(), '2D tablature hidden in 3D')
+  await page.waitForFunction(() => window.__weblooperTabView.getHighwayFrames() > 0, null, { timeout: 4000 })
+  assert.equal(await page.locator('#real-tab-panel [data-display="3d"]').getAttribute('aria-pressed'), 'true')
+  console.log('PASS 3D highway is the default view and draws')
+
+  // Closing the docked Player & Loops panel widens the highway, which redraws.
+  const w1 = (await canvas.boundingBox()).width
+  const fr1 = await tv('getHighwayFrames')
+  await page.locator('#stem-loops-close').click()
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await page.waitForTimeout(300)
+  const w2 = (await canvas.boundingBox()).width
+  assert(w2 > w1 + 200, `canvas widens when the panel closes (${w1} → ${w2})`)
+  assert((await tv('getHighwayFrames')) > fr1, 'highway redraws after the resize')
+  await page.locator('#stem-loops-strip').click()
+  console.log('PASS the 3D highway resizes with the Player & Loops panel')
+
+  // The timeline is always visible above the pages, so seeking never leaves Tabs.
+  const seekTo = async sec => {
+    await page.evaluate(sec => {
+      const tl = document.querySelector('#stem-timeline-real')
+      const r = tl.getBoundingClientRect()
+      tl.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + (sec / 22) * r.width, clientY: r.top + 5 }))
+    }, sec)
+  }
+  const setStemTime = sec => page.evaluate(sec => { window.__weblooperTabView.setTime(sec) }, sec)
+  const hash = () => page.evaluate(() => {
+    const d = document.querySelector('#real-tab-panel .tab-highway canvas').toDataURL()
+    let h = 0
+    for (let i = 0; i < d.length; i += 7) h = (h * 31 + d.charCodeAt(i)) | 0
+    return h
+  })
+  await seekTo(LEAD_IN / 1000 + 0.1)
+  await page.waitForTimeout(900)
+  const hB = await hash()
+  await seekTo((LEAD_IN + 2.5 * BAR_MS) / 1000)
+  await page.waitForTimeout(900)
+  const hC = await hash()
+  assert.notEqual(hB, hC, 'the highway changes when the stems move')
+  console.log('PASS the highway redraws as the stem time changes')
+
+  // Bar N's synced stem time → the highway draws bar N's start (tab time (N-1)·2000 ms).
+  for (const n of [1, 3, 6]) {
+    await setStemTime(points[n - 1].millisecondOffset / 1000)
+    const tab = await tv('getTabTimeMs')
+    assert(Math.abs(tab - (n - 1) * 2000) <= 25, `bar ${n}: tab time ${tab.toFixed(0)} ≈ ${(n - 1) * 2000}`)
+  }
+  console.log('PASS at bar N’s stem time the highway shows bar N (bars 1, 3, 6)')
+
+  // Note speed: stored, and the picture changes for the same moment.
+  await setStemTime((LEAD_IN + 2.5 * BAR_MS) / 1000)
+  await page.waitForTimeout(900)
+  const hNormal = await hash()
+  await page.locator('#real-tab-panel [data-role="note-speed"]').selectOption('faster')
+  await page.waitForTimeout(900)
+  assert.equal(await page.evaluate(() => localStorage.getItem('weblooper_tab_note_speed')), 'faster')
+  assert.notEqual(await hash(), hNormal, 'faster notes draw differently')
+  await page.locator('#real-tab-panel [data-role="note-speed"]').selectOption('normal')
+  console.log('PASS note speed is applied and remembered')
+
+  // Switch to 2D: alphaTab tablature with its cursor; the 3D loop stops.
+  await page.getByRole('button', { name: '2D', exact: true }).click()
+  assert.equal(await tv('getDisplay'), '2d')
+  assert(await page.locator('#real-tab-panel .tab-highway').isHidden())
+  await page.waitForFunction(() => document.querySelectorAll('#real-tab-panel .tab-surface svg').length > 0, null, { timeout: 15000 })
+  assert(await page.locator('#real-tab-panel .tab-scroll').isVisible())
+  const f0 = await tv('getHighwayFrames')
+  await page.waitForTimeout(1000)
+  assert.equal(await tv('getHighwayFrames'), f0, 'no 3D frames while 2D is shown')
+  assert.equal(await page.evaluate(() => localStorage.getItem('weblooper_tab_display')), '2d')
+  console.log('PASS 2D switch shows the alphaTab tablature and stops the 3D loop')
 
   // Cursor follows StemPlayer time (seek updates the 'time' event → alphaTab cursor).
   const cursorLeft = () => page.evaluate(() => {
@@ -111,16 +190,7 @@ try {
     const r = el.getBoundingClientRect()
     return { left: r.left, top: r.top, width: r.width }
   })
-  // The timeline lives on the Player & Loops page: seek there, then come back to Tabs.
-  const seekTo = async sec => {
-    await page.locator('#stem-tab-player').click()
-    await page.evaluate(sec => {
-      const tl = document.querySelector('#stem-timeline-real')
-      const r = tl.getBoundingClientRect()
-      tl.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + (sec / 22) * r.width, clientY: r.top + 5 }))
-    }, sec)
-    await page.locator('#stem-tab-tabs').click()
-  }
+  // (2D) Seek on the always-visible timeline while the Tabs page stays open.
   await seekTo(LEAD_IN / 1000 + 0.1)
   await page.waitForTimeout(300)
   const c1 = await cursorLeft()
@@ -138,17 +208,15 @@ try {
   console.log('PASS alphaTab cursor follows StemPlayer seeks and playback')
 
   // Speed change keeps media time mapping (no rate scaling of the position).
-  await page.locator('#stem-tab-player').click()
+  // Speed chips live in the docked Player & Loops panel beside the tab.
   await page.locator('#stem-speed-real-chips button').filter({ hasText: /^0\.75×$/ }).click()
   await page.waitForFunction(() => !document.querySelector('#stem-speed-real').disabled, null, { timeout: 30000 })
   await seekTo((LEAD_IN + 2.5 * BAR_MS) / 1000)
   await page.waitForTimeout(300)
   const c4 = await cursorLeft()
   assert(Math.abs(c4.left - c2.left) < 6 && Math.abs(c4.top - c2.top) < 6, `cursor at the same place for the same time at 0.75× (${c2.left}→${c4.left})`)
-  await page.locator('#stem-tab-player').click()
   await page.locator('#stem-speed-real-chips button').filter({ hasText: /^1×$/ }).click()
   await page.waitForFunction(() => !document.querySelector('#stem-speed-real').disabled, null, { timeout: 30000 })
-  await page.locator('#stem-tab-tabs').click()
   console.log('PASS speed changes keep the cursor on the same bar for the same media time')
 
   // Clicking a beat in the tab seeks the stems.
@@ -164,6 +232,12 @@ try {
 
   // ---------- Adjust: offset nudges, bar anchors, Alt+arrows, Song Map link ----------
   const base0 = (await syncPoints()).map(p => p.millisecondOffset)
+  // Adjust and the Song Map are exercised in 3D.
+  await page.getByRole('button', { name: '3D', exact: true }).click()
+  assert.equal(await tv('getDisplay'), '3d')
+  const fixedStem = (LEAD_IN + 2.5 * BAR_MS) / 1000
+  await setStemTime(fixedStem)
+  const tabBefore = await tv('getTabTimeMs')
   await page.getByRole('button', { name: 'Adjust' }).click()
   assert(await page.locator('#real-tab-panel .tab-adjust').isVisible(), 'Adjust strip opens')
   await page.getByRole('button', { name: 'Later 100 ms' }).click()
@@ -172,7 +246,11 @@ try {
   let pts = await syncPoints()
   assert(pts.every((p, i) => p.millisecondOffset === base0[i] + 200), '+100 ms twice shifts every bar by 200 ms')
   assert.match(await page.locator('#real-tab-panel [data-role="offset"]').textContent(), /\+200 ms/)
-  console.log('PASS +100 ms ×2 shifts every sync point by 200 ms')
+  await setStemTime(fixedStem)
+  const tabAfter = await tv('getTabTimeMs')
+  const expectShift = -200 * (2000 / BAR_MS)
+  assert(Math.abs(tabAfter - tabBefore - expectShift) <= 4, `3D highway moves back by the nudge (${(tabAfter - tabBefore).toFixed(1)} ms, expected ${expectShift.toFixed(1)})`)
+  console.log('PASS +100 ms ×2 shifts every sync point by 200 ms, and the 3D highway with it')
 
   // Alt+→ nudges +10 ms when nothing is focused.
   await page.evaluate(() => document.activeElement?.blur())
@@ -193,7 +271,7 @@ try {
         const r = el.getBoundingClientRect()
         return r.left < panel.left - 1 || r.right > panel.right + 1 || r.top < panel.top - 1 || r.bottom > panel.bottom + 1
       }).map(el => el.textContent.trim())
-      return { noScroll: area.scrollHeight === area.clientHeight && area.scrollWidth === area.clientWidth, clipped, tabArea: document.querySelector('#real-tab-panel .tab-scroll').getBoundingClientRect().height > 30 }
+      return { noScroll: area.scrollHeight === area.clientHeight && area.scrollWidth === area.clientWidth, clipped, tabArea: Math.max(document.querySelector('#real-tab-panel .tab-scroll').getBoundingClientRect().height, document.querySelector('#real-tab-panel .tab-highway').getBoundingClientRect().height) > 30 }
     })
     assert.deepEqual(fit, { noScroll: true, clipped: [], tabArea: true }, `${width}x${height}: Tabs page with Adjust strip fits`)
   }
@@ -231,15 +309,19 @@ try {
   await page.getByRole('button', { name: 'Done' }).click()
 
   // Song Map → tab: tapping Solo scrolls the tab cursor to the first solo bar.
-  await page.locator('#stem-tab-player').click()
+  // Tapped straight from the Tabs page: the Song Map is always visible.
   await page.locator('.songmap-block', { hasText: /^Solo$/ }).click()
-  await page.locator('#stem-tab-tabs').click()
   await page.waitForTimeout(200)
   const cursorBar = await page.evaluate(() => window.__weblooperTabView.getCursorBar())
   assert.equal(cursorBar, 3, `cursor on the first bar of the Solo section (bar 4), got bar ${cursorBar + 1}`)
+  assert.equal(await tv('getDisplay'), '3d')
+  const soloTab = await tv('getTabTimeMs')
+  assert(Math.abs(soloTab - 3 * 2000) <= 25, `3D highway at the Solo's first bar (tab ${soloTab.toFixed(0)} ms)`)
   console.log('PASS tapping Solo on the Song Map moves the tab cursor to the solo bars')
 
-  // No page overflow at 7 viewports.
+  // No page overflow at 7 viewports, in both views.
+  for (const display of ['3d', '2d']) {
+  await tv('setDisplay', display)
   for (const [width, height] of [[1728, 963], [1440, 900], [1024, 768], [768, 1024], [390, 844], [360, 640], [844, 390]]) {
     await page.setViewportSize({ width, height })
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
@@ -250,13 +332,15 @@ try {
         const r = el.getBoundingClientRect()
         return r.left < panel.left - 1 || r.right > panel.right + 1 || r.top < panel.top - 1 || r.bottom > panel.bottom + 1
       }).map(el => el.textContent.trim())
-      const scroller = document.querySelector('#real-tab-panel .tab-scroll').getBoundingClientRect()
-      return { noScroll: area.scrollHeight === area.clientHeight && area.scrollWidth === area.clientWidth, clipped, tabArea: scroller.height > 40 }
+      const view = window.__weblooperTabView.getDisplay()
+      const area2 = document.querySelector(view === '3d' ? '#real-tab-panel .tab-highway' : '#real-tab-panel .tab-scroll').getBoundingClientRect()
+      return { noScroll: area.scrollHeight === area.clientHeight && area.scrollWidth === area.clientWidth, clipped, tabArea: area2.height > 40 }
     })
-    assert.deepEqual(fit, { noScroll: true, clipped: [], tabArea: true }, `${width}x${height}: Tabs page fits`)
+    assert.deepEqual(fit, { noScroll: true, clipped: [], tabArea: true }, `${width}x${height} (${display}): Tabs page fits`)
+  }
   }
   await page.setViewportSize({ width: 1440, height: 900 })
-  console.log('PASS Tabs page fits 7 viewports without page scrolling')
+  console.log('PASS Tabs page fits 7 viewports without page scrolling, in 3D and in 2D')
 
   // Re-enter the session: restored from OPFS without a new alignment, same points.
   const savedPoints = await syncPoints()
@@ -267,7 +351,13 @@ try {
   const restoredMeta = await page.evaluate(() => JSON.parse(localStorage.getItem('weblooper_stem_sessions_v1')).find(m => m.id === 'tab-view-test').tabSheet)
   assert.equal(restoredMeta.anchors.length, 1, 'anchors persist across re-entry')
   assert.equal(await page.locator('#real-tab-panel .tab-status').isVisible(), false, 'no alignment progress on restore')
-  console.log('PASS tab and sync restored after leaving and re-opening the session')
+  assert.equal(await tv('getDisplay'), '2d', '2D choice remembered across re-entry')
+  await page.getByRole('button', { name: '3D', exact: true }).click()
+  await enter({ fresh: false })
+  await page.waitForFunction(() => document.querySelector('#real-tab-panel').dataset.state === 'ready', null, { timeout: 20000 })
+  assert.equal(await tv('getDisplay'), '3d', '3D choice remembered across re-entry')
+  await page.waitForFunction(() => window.__weblooperTabView.getHighwayFrames() > 0, null, { timeout: 4000 })
+  console.log('PASS tab, sync and the 3D/2D choice restored after leaving and re-opening the session')
 
   // Remove → empty, file and meta gone.
   await page.getByRole('button', { name: 'Remove' }).click()
@@ -275,6 +365,10 @@ try {
   assert.equal(await syncPoints(), null, 'tabSheet removed from the session')
   const file = await page.evaluate(async () => (await import('/src/stems/persistence.ts')).loadStemSessionTabFile('tab-view-test'))
   assert.equal(file, null, 'tab file deleted from OPFS')
+  assert(await page.locator('#real-tab-panel .tab-highway').isHidden(), 'highway hidden after Remove')
+  const fr = await tv('getHighwayFrames')
+  await page.waitForTimeout(600)
+  assert.equal(await tv('getHighwayFrames'), fr, 'no 3D frames after Remove')
   console.log('PASS Remove clears the tab, its file and its sync data')
 
   await page.locator('#exit-stem-real').click()

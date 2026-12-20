@@ -109,7 +109,7 @@ The worker will detect the WASM and the real inference will run.
 
 ## Song Map (tempo, bars and sections)
 
-The Player & Loops tab starts with a full-width **Song Map** above the timeline:
+A full-width **Song Map** and the timeline sit under the header on every page (Stem Mixer, Tabs and Lyrics), so sections can be tapped and loop handles dragged while any page is showing:
 
 - **Header:** `♩ 120 BPM · 4/4` and the current `Bar 12.3`; when the speed is not 1×, the effective tempo is shown (`90 BPM at 0.75×`). A **Snap** control (Off / Beat / Bar, remembered in `weblooper_snap_mode`; Bar by default when a song map exists) and **‹ Section / Section ›** buttons.
 - **Section strip:** colour-coded blocks sized to their duration (Intro, Verse 1, Chorus 1, Solo…). Narrow blocks shorten to `V1`, `C1`, `S`.
@@ -141,9 +141,15 @@ Code: `src/structure/model.ts` (pure helpers, `npm run test:structure-model`), `
 
 ## Stem Practice Workspace
 
-Opening separated stems fills the browser viewport without requiring browser fullscreen mode. The workspace has **Player & Loops**, **Stem Mixer**, and **Lyrics** tabs. Playback controls remain visible across tabs, and switching tabs preserves the current audio and mixer settings.
+Opening separated stems fills the browser viewport without requiring browser fullscreen mode. Under the header and the always-visible Song Map + timeline, the workspace has **Stem Mixer**, **Tabs** and **Lyrics** pages; it opens on Tabs when the session has a saved tab, otherwise on the Mixer. Playback controls remain visible across pages, and switching pages preserves the current audio and mixer settings.
 
-Saved loops appear as top-aligned square cards, filling each column downward before continuing to the right. The row count follows the available carousel height; short areas use a single horizontal row with compact cards. Previous/Next buttons stretch to the full carousel height, and native touch swiping remains available. The arrows disable at the ends and when there are no loops. Player & Loops uses a fixed 320px Loop Region panel on wider screens, leaving the remaining width for Speed/Key. Speed presets occupy two rows, followed by a full-width manual control with fixed minus/plus buttons and a flexible centered input (0.25–2.00). Phones stack the panels. Saved loops expand to fill the remaining middle height instead of stopping at a fixed height. Clear loop sits beside Save current and resets the current region to the full track with looping off; it does not delete saved loops. The mixer remains a single column of full-width stem rows. All layouts avoid vertical page scrolling. Long lyric tracks retain an independently scrolling lyric list, not a scrolling workspace. Back restores the regular workspace and releases the page scroll lock.
+**Player & Loops** is a panel on the right, not a page:
+
+- **Screens 1024 px and wider:** docked at 30% of the width (340–460 px); the page beside it shrinks, and the 3D highway, tablature and mixer re-fit. Open the first time; afterwards it stays as you last left it (`localStorage['weblooper_loops_panel']`).
+- **Smaller screens:** an overlay over the page area only (the Song Map, timeline and play controls stay usable), closed with ✕ or Escape. It always starts closed.
+- **Closed:** a thin strip (on the right, or a bar above the play controls on phones) shows the current loop — the saved-loop or Song Map section name and range, e.g. `Solo · 0:48–0:56`, or `Full track` — a loop on/off dot and the speed (`0.75×`). Tap the strip, the header **Loops** button, or press **P** to open or close the panel.
+
+Inside the panel, top to bottom: **Loop Region** (start/end with −/+ and Set, Loop on/off, Clear loop), **Speed and key** (speed presets in two rows, then the manual speed (0.25–2.00) and key fields), and **Saved loops** as a vertical grid of cards with Save current / Save sections. Only the panel scrolls when it is taller than the screen; the page never scrolls. Clear loop resets the current region to the full track with looping off; it does not delete saved loops. The mixer remains a single column of full-width stem rows. Long lyric tracks retain an independently scrolling lyric list, not a scrolling workspace. Back restores the regular workspace and releases the page scroll lock. Tests: `npm run test:stem-practice` (pages, panel docked/overlay open and closed at seven viewports, strip summary, P/Escape/header toggle, persistence).
 
 Layout code is isolated in `src/stems/practice-layout.ts` and `practice-layout.css`; audio processing and session persistence are unchanged. To run the live browser checks, start `npm run dev`, then run `npm run test:stem-practice` in a second terminal. The test uses installed Google Chrome by default; `CURRENT_CHROMIUM_EXECUTABLE` overrides the executable and `WEBLOOPER_URL` overrides the dev URL. It checks seven viewport sizes, responsive player grouping, Clear loop, and single-column mixer rows, lyric states, loop navigation/save/delete, mixer state/reset, playback, keyboard tab navigation, and exit cleanup using generated audio buffers (no separation download needed).
 
@@ -156,10 +162,19 @@ The **Tabs** page in stem practice shows a tab you import yourself, kept in sync
 - **Auto-sync:** `src/tabs/align.ts` runs in a Worker (`src/tabs/workers/align-worker.ts`). It builds a chromagram from the selected track's notes (repeats unrolled) and a chroma + onset feature set from the guitar stem (STFT 4096/1024 at 22.05 kHz). It then runs DTW, using subsequence mode when the tab covers less than 80% of the song (for example a solo-only tab). Each bar start is snapped to the nearest Song Map downbeat within ±90 ms. The result is one alphaTab sync point per played bar.
 - **Confidence:** this reflects where the bars land, not how clean the guitar sounds. Distortion, palm mutes, bends and bleed raise the raw note-match cost even when the sync is exact. The match is therefore judged against a chance baseline for the same recording: *contrast* = 1 − cost ÷ cost against random frames. With Song Map downbeats, **high** needs at least 70% of bars on a downbeat and contrast ≥ 0.25. **Medium** needs at least 40% on a downbeat with contrast ≥ 0.15, or contrast ≥ 0.4. Without downbeats, contrast ≥ 0.4 is high and ≥ 0.25 is medium. Anything below is **low**, which usually means the tab is for a different version of the song. Hovering the badge explains it. If alignment fails, the tab follows its own tempo. Bars between two snapped bars are also placed on the downbeats between them when the counts match one-to-one.
 - **Adjust:** shift everything by −100/−10/+10/+100 ms. Alternatively, pick a bar with ‹ › and press **Set bar N here** to pin it to the current playback time; alignment re-runs around the anchors. **Re-align** uses the current loop as the search window when looping is on, so a solo-only tab locks onto the selected Solo section. `Alt+←`/`Alt+→` nudge by −10 / +10 ms while the Tabs page is open.
+- **Views:** the Tabs page has a **3D | 2D** switch in its toolbar.
+  - **3D highway (default):** drawn by fretfall's `drawHighway` (`@fretfall/player` 0.5.0, MIT © Angelo Dini). Notes fall toward a 3D fretboard showing hand positions, suggested fingering, chord names and techniques (bends, slides, hammer-ons, palm mutes and more). The song model comes from fretfall's `songFromScore`, copied under MIT in `src/tabs/fretfall/song-from-score.ts`; it is built headless from the same MIDI tick lookup the aligner uses.
+  - **2D tablature:** the alphaTab view, with the bar cursor and click-to-seek.
+  - **Timing:** stem time is mapped to tab time through the same sync points the 2D cursor uses (`src/tabs/time-map.ts`, piecewise linear between bar starts), so Adjust nudges, anchors, Re-align, loops, speed changes and Song Map taps work in both views.
+  - **Note speed:** a selector for how fast notes travel: Slower, Normal or Faster.
+  - **Saved choices:** the view and the note speed are stored in localStorage (`weblooper_tab_display`, `weblooper_tab_note_speed`).
+  - **Fonts:** the highway uses system fonts, so nothing is loaded from Google Fonts.
+  - **Drawing:** frames are drawn only while the 3D view is visible, and pausing draws a still frame.
+  - **Fallback:** a track with no stringed staff, or one that can't be modelled, falls back to 2D with a note.
 - **Song Map link:** tapping a section, or loading a loop preset, moves the tab cursor to that point without changing audio. Clicking a beat in the tab seeks the stems.
 - **Stored meta:** the optional `tabSheet` field on the stem session (local list and `meta.json` in Drive) holds `{ version, fileName, format, trackIndex, syncPoints, confidence, offsetMs, anchors, alignedAt }`. Sessions without it are unchanged.
 
-Tests: `npm run test:tab-storage`, `npm run test:tab-align` (synthetic audio with tempo drift, where every bar must land within 40 ms), and `npm run test:tab-view` (Playwright: import, render, sync, cursor follow, Adjust, Song Map link, persistence, 7 viewports).
+Tests: `npm run test:tab-storage`, `npm run test:tab-align`, `npm run test:tab-highway-model` (fretfall model from the fixture, and the time map) (synthetic audio with tempo drift, where every bar must land within 40 ms), and `npm run test:tab-view` (Playwright: import, render, sync, cursor follow, Adjust, Song Map link, persistence, 7 viewports).
 
 ## Workspace Library
 

@@ -17,7 +17,7 @@ Loop any part of a song with pixel-perfect precision. Separate stems with AI tha
 - **Precision looping** — Drag timeline handles or use `[` and `]` keys. Save as many presets as you want.
 - **AI stem separation** — Full 6-stem separation (drums, bass, **guitar**, **piano**, vocals, other) with **BS-RoFormer SW**, the best open 6-stem model — in Colab, on your computer, or in the browser via WebGPU (automatic `htdemucs_6s` fallback). No uploads to us. No monthly fees. The guitar is also split into **lead** and **rhythm** guitar (Mel-Band RoFormer Lead/Rhythm). This happens automatically in the browser, in Colab and on your computer, or with **SPLIT** on the mixer for older sessions, so you can solo the guitar solo or mute it and play over the rhythm.
 - **Song Map** — See tempo, bars and labelled sections (Intro, Verse 1, Chorus 1, Solo…). Tap a section to loop it, shift-click to loop a range, snap loop edges to bars or beats, nudge by ±1 bar, and save every section as a loop in one click.
-- **Synced tabs** — Import your own Guitar Pro (`.gp`, `.gp3`–`.gp5`, `.gpx`) or MusicXML file in the stem view's **Tabs** page. weblooper aligns it to the isolated guitar stem automatically (snapped to the Song Map bars), and the tab cursor follows playback, loops and speed changes. Fine-tune with Adjust (±10/±100 ms, "Set bar N here"). Tab files stay on your device and in your own Google Drive.
+- **Synced tabs** — Import your own Guitar Pro (`.gp`, `.gp3`–`.gp5`, `.gpx`) or MusicXML file in the stem view's **Tabs** page. weblooper aligns it to the isolated guitar stem automatically (snapped to the Song Map bars), and the tab follows playback, loops and speed changes. It is shown as a 3D note highway, powered by [fretfall](https://github.com/fretfall/player) (MIT), or as classic 2D tablature. Fine-tune with Adjust (±10/±100 ms, "Set bar N here"). Tab files stay on your device and in your own Google Drive.
 - **YouTube + local files** — Paste any YouTube link or load a local audio file. Works the same way.
 - **Decoupled stems** — When you separate stems from a YouTube video they become first-class sessions (exactly like local audio). No weird syncing, no video relationship.
 - **Recent videos & previous stems** — Jump straight back into anything you were working on. All your loops and stem sessions are saved locally.
@@ -152,6 +152,7 @@ You can also drag the green timeline handles for precise visual control.
 - Local CLI + Google Colab hand off results through the user’s **Google Drive** (same poll/load path)
 - All state lives in `localStorage` + OPFS (Origin Private File System) for stems
 - Tab audio capture remains available as a browser-only YouTube path
+- Tabs rendered by **alphaTab** (2D tablature) and **fretfall** (`@fretfall/player`, MIT — the 3D note highway)
 
 ---
 

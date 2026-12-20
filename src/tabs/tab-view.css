@@ -73,3 +73,19 @@
 @media (max-height: 600px) {
   .tab-adjust { padding: 2px 6px; gap: 4px; }
 }
+/* 3D highway (fretfall) — the default view; the 2D tablature is .tab-scroll. */
+.tab-highway { flex: 1; min-height: 0; position: relative; border-radius: 12px; overflow: hidden; background: radial-gradient(60% 45% at 50% 30%, rgba(34,86,150,.45) 0%, rgba(34,86,150,0) 70%), linear-gradient(180deg, #080d19 0%, #04060c 100%); }
+.tab-highway[hidden] { display: none; }
+.tab-highway-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.tab-seg { display: inline-flex; }
+.tab-seg .tab-btn { border-radius: 0; }
+.tab-seg .tab-btn:first-child { border-radius: 10px 0 0 10px; }
+.tab-seg .tab-btn:last-child { border-radius: 0 10px 10px 0; margin-left: -1px; }
+.tab-speed { min-height: 32px; padding: 4px 8px; border-radius: 10px; border: 1px solid #3f3f46; background: #27272a; color: #e4e4e7; font-size: 12px; font-weight: 600; }
+.tab-note { color: #fbbf24; }
+@media (max-width: 700px) {
+  .tab-speed { display: none; }
+}
+@media (max-height: 600px) {
+  .tab-speed { min-height: 24px; padding: 1px 6px; font-size: 11px; }
+}

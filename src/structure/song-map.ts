@@ -46,6 +46,8 @@ export interface SongMapHandle {
   getState(): SongMapState
   getSnap(): SnapMode
   getSelection(): string[]
+  /** Display label of the selected section(s), e.g. "Solo" or "Verse 1–Chorus 1". */
+  getSelectionLabel(): string | null
   step(dir: 1 | -1, extend: boolean): void
   destroy(): void
 }
@@ -404,6 +406,16 @@ export function mountSongMap(opts: SongMapOptions): SongMapHandle {
     getState: () => state,
     getSnap: () => snap,
     getSelection,
+    getSelectionLabel() {
+      const s = opts.getStructure()
+      const sel = getSelection()
+      if (!s || !sel.length) return null
+      const name = (id: string) => {
+        const sec = s.sections.find(x => x.id === id)
+        return sec ? sectionDisplayName(sec, false, s.sections) : id
+      }
+      return sel.length === 1 ? name(sel[0]) : `${name(sel[0])}–${name(sel[sel.length - 1])}`
+    },
     step,
     destroy() {
       resize.disconnect()

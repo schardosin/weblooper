@@ -4,6 +4,7 @@
  */
 
 import type { StemPlayer } from './stem-player'
+import { stemDisplayName } from './types'
 
 export interface MixerOptions {
   container: HTMLElement
@@ -11,9 +12,14 @@ export interface MixerOptions {
   onClose?: () => void
   /** Called after any mix change (fader, mute, solo, reset). Debounce in the caller. */
   onMixChange?: () => void
+  /**
+   * Offer "Split" on the guitar row (lead + rhythm guitar). Called with the
+   * button so the caller can show progress; it re-renders the mixer when done.
+   */
+  onSplitGuitar?: (button: HTMLButtonElement) => void
 }
 
-export function createStemMixerUI({ container, player, onClose, onMixChange }: MixerOptions) {
+export function createStemMixerUI({ container, player, onClose, onMixChange, onSplitGuitar }: MixerOptions) {
   container.innerHTML = `
     <div class="bg-zinc-900 border border-white/10 rounded-3xl p-5">
       <div class="flex items-center justify-between mb-4">
@@ -42,7 +48,7 @@ export function createStemMixerUI({ container, player, onClose, onMixChange }: M
     const row = document.createElement('div')
     row.className = 'flex items-center gap-3 bg-zinc-950 rounded-2xl px-4 py-3 border border-white/5'
     row.innerHTML = `
-      <div class="w-24 shrink-0 font-medium text-sm truncate">${state.name}</div>
+      <div class="w-24 shrink-0 font-medium text-sm truncate" title="${stemDisplayName(state.name)}">${stemDisplayName(state.name)}</div>
 
       <div class="flex-1 flex items-center gap-3">
         <!-- Volume slider -->
@@ -56,6 +62,7 @@ export function createStemMixerUI({ container, player, onClose, onMixChange }: M
       </div>
 
       <div class="flex items-center gap-1.5">
+        ${onSplitGuitar && state.name === 'guitar' ? `<button data-action="split-guitar" class="stem-btn-split px-3 py-1 text-[10px] rounded-xl border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 transition" title="Separate this guitar into lead guitar (solos, melodies) and rhythm guitar (chords, riffs)">SPLIT</button>` : ''}
         <button data-action="solo" class="stem-btn-solo px-3 py-1 text-[10px] rounded-xl border transition ${state.soloed ? 'bg-emerald-500 text-black border-emerald-400' : 'border-white/10 hover:bg-white/5'}">
           SOLO
         </button>
@@ -69,6 +76,8 @@ export function createStemMixerUI({ container, player, onClose, onMixChange }: M
     const soloBtn = row.querySelector('[data-action="solo"]') as HTMLButtonElement
     const muteBtn = row.querySelector('[data-action="mute"]') as HTMLButtonElement
     const valueLabel = row.querySelector('.font-mono') as HTMLElement
+    const splitBtn = row.querySelector('[data-action="split-guitar"]') as HTMLButtonElement | null
+    splitBtn?.addEventListener('click', () => onSplitGuitar?.(splitBtn))
 
     // Fader
     fader.addEventListener('input', () => {
@@ -95,7 +104,8 @@ export function createStemMixerUI({ container, player, onClose, onMixChange }: M
     })
 
     function updateRowVisuals() {
-      const current = player.getStemStates().find(s => s.name === state.name)!
+      const current = player.getStemStates().find(s => s.name === state.name)
+      if (!current) return
       soloBtn.classList.toggle('bg-emerald-500', current.soloed)
       soloBtn.classList.toggle('text-black', current.soloed)
       soloBtn.classList.toggle('border-emerald-400', current.soloed)
@@ -108,7 +118,8 @@ export function createStemMixerUI({ container, player, onClose, onMixChange }: M
     }
 
     // Keep visuals in sync if something else changes the state
-    player.on((e) => {
+    const off = player.on((e) => {
+      if (!row.isConnected) { off(); return }
       if (e.type === 'time') {
         // lightweight sync of visuals (in case solo state changed elsewhere)
         updateRowVisuals()
@@ -123,7 +134,7 @@ export function createStemMixerUI({ container, player, onClose, onMixChange }: M
     player.resetMix()
     onMixChange?.()
     // Re-render the whole mixer for simplicity
-    createStemMixerUI({ container, player, onClose, onMixChange })
+    createStemMixerUI({ container, player, onClose, onMixChange, onSplitGuitar })
   })
 
   container.querySelector('#mixer-close')?.addEventListener('click', () => {

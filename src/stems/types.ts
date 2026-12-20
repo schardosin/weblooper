@@ -23,6 +23,22 @@ export const SIX_STEM_ORDER = ['drums', 'bass', 'guitar', 'piano', 'vocals', 'ot
 
 export type SixStemName = (typeof SIX_STEM_ORDER)[number]
 
+/**
+ * Guitar split into lead + rhythm (Mel-Band RoFormer Lead/Rhythm, CLI/Colab).
+ * When both are present they replace the full `guitar` stem in playback.
+ */
+export const GUITAR_SPLIT_STEMS = ['guitar_lead', 'guitar_rhythm'] as const
+
+const STEM_LABELS: Record<string, string> = {
+  guitar_lead: 'Lead guitar',
+  guitar_rhythm: 'Rhythm guitar',
+}
+
+/** Human label for a stem name (`guitar_lead` → "Lead guitar"; others unchanged). */
+export function stemDisplayName(name: string): string {
+  return STEM_LABELS[name] ?? name
+}
+
 
 export interface SeparationResult {
   stems: Stem[]

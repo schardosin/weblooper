@@ -838,4 +838,46 @@ export class StemPlayer {
     try { this.audioContext.close() } catch {}
     this.listeners = []
   }
+
+  /**
+   * Swap stems in place (e.g. guitar → lead + rhythm guitar) without resetting
+   * the transport: position, loop, rate, pitch and other stems' mix are kept.
+   * New stems are inserted where the first removed stem was.
+   */
+  async replaceStems(remove: string[], add: StemTrack[]): Promise<void> {
+    const wasPlaying = this.isPlaying
+    const position = this.getCurrentTime()
+    if (wasPlaying) this.pause()
+    const removed = new Set(remove)
+    const insertAt = Math.max(0, this.originalTracks.findIndex(t => removed.has(t.name)))
+    const kept = this.originalTracks.filter(t => !removed.has(t.name))
+    const next = [...kept.slice(0, insertAt), ...add, ...kept.slice(insertAt)]
+    const states = new Map<string, StemState>()
+    for (const t of next) states.set(t.name, this.states.get(t.name) ?? { name: t.name, gain: 1.0, muted: false, soloed: false })
+    for (const name of remove) {
+      const node = this.stemNodes.get(name)
+      try { node?.gain.disconnect() } catch {}
+      this.stemNodes.delete(name)
+    }
+    for (const t of add) {
+      if (this.stemNodes.has(t.name)) continue
+      const gain = this.audioContext.createGain()
+      gain.connect(this.masterGain)
+      this.stemNodes.set(t.name, { source: null, gain })
+    }
+    this.states = states
+    this.originalTracks = next
+    this.tracks = next
+    this.stretchCache.clear()
+    this.stretchCacheOrder = []
+    this.offset = position
+    await this.reprocessAudio(++this.stretchGeneration)
+    this.updateAllStemGains()
+    if (wasPlaying) this.play()
+    else this.emit({ type: 'time', time: this.offset })
+  }
+
+  getStemNames(): string[] {
+    return this.originalTracks.map(t => t.name)
+  }
 }

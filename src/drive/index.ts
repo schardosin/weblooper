@@ -10,6 +10,7 @@ export {
   loadLyricTrackFromCloud,
   loadSongStructureFromCloud,
   uploadTabFileToCloud,
+  uploadExtraStemsToCloud,
   downloadTabFileFromCloud,
   loadTabSheetFromCloud,
   createColabNotebookForSession,

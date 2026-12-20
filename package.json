@@ -17,7 +17,9 @@
     "test:video-practice": "node scripts/test-video-practice.mjs",
     "test:tab-storage": "node scripts/test-tab-storage.mjs",
     "test:tab-align": "tsx scripts/test-tab-align.mjs",
-    "test:tab-view": "node scripts/test-tab-view.mjs"
+    "test:tab-view": "node scripts/test-tab-view.mjs",
+    "test:guitar-split": "node scripts/test-guitar-split.mjs",
+    "test:lead-rhythm-model": "node scripts/test-lead-rhythm-model.mjs"
   },
   "devDependencies": {
     "@coderline/alphatab-vite": "^1.9.0",

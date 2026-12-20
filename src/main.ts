@@ -7,6 +7,7 @@
 import './style.css'
 import { decodeAudioFile, estimateSeparationMinutes } from './audio/decoder'
 import { StemPlayer, createStemMixerUI, type StemTrack } from './stems'
+import { guitarStemForTabs } from './stems/guitar-split'
 import { decorateLibraryCard, mountWorkspaceLibrary } from './workspace-library'
 import { mountVideoPracticeLayout } from './video-practice-layout'
 
@@ -3176,12 +3177,15 @@ class WebLooper {
       }
       isEstimating = false
       progressBar.style.width = '95%'
+      statusEl.textContent = 'Splitting guitar into lead + rhythm…'
+      const ytSplit = await this.splitGuitarAfterSeparation(stemResult.stems.map(s => ({ name: s.name, buffer: s.audioBuffer })), statusEl, abortController.signal)
+      if (cancelled) return
       statusEl.textContent = 'Saving stems...'
 
       // ============================================
       // SUCCESS — save DECOUPLED (no video relationship) and open pure stem UI
       // ============================================
-      const tracksForPlayer = stemResult.stems.map(s => ({ name: s.name, buffer: s.audioBuffer }))
+      const tracksForPlayer = ytSplit.play
 
       let audioPersistenceSucceeded = true
       let ytSavedSessionId: string | undefined
@@ -3193,10 +3197,10 @@ class WebLooper {
             youtubeVideoTitle: ytTitle,
             fileName: `YouTube — ${ytTitle}`,
             duration: result.decoded.duration,
-            stemNames: stemResult.stems.map(s => s.name),
+            stemNames: tracksForPlayer.map(s => s.name),
             model: ytModelId,
           },
-          tracksForPlayer
+          [...tracksForPlayer, ...ytSplit.extra]
         )
         ytSavedSessionId = savedId
 
@@ -3208,11 +3212,11 @@ class WebLooper {
             youtubeVideoTitle: ytTitle,
             fileName: `YouTube — ${ytTitle}`,
             duration: result.decoded.duration,
-            stemNames: stemResult.stems.map(s => s.name),
+            stemNames: tracksForPlayer.map(s => s.name),
             model: ytModelId,
             createdAt: Date.now(),
           },
-          tracksForPlayer,
+          [...tracksForPlayer, ...ytSplit.extra],
         )
       } catch (e: any) {
         audioPersistenceSucceeded = false
@@ -3247,7 +3251,7 @@ class WebLooper {
           id: ytSavedSessionId,
           fileName: `YouTube — ${ytTitle}`,
           duration: result.decoded.duration,
-          stemNames: stemResult.stems.map(s => s.name),
+          stemNames: tracksForPlayer.map(s => s.name),
           model: ytModelId,
           createdAt: Date.now(),
         } : undefined,
@@ -3322,6 +3326,38 @@ class WebLooper {
       if (statusEl) statusEl.textContent = 'Retrying with the lighter model…'
       const result = await fallback.separate(buffer, options)
       return { result, modelId: engineModelId(fallback) }
+    }
+  }
+
+  /**
+   * Second pass after browser separation: split the guitar stem into lead +
+   * rhythm guitar (Mel-Band RoFormer Lead/Rhythm). Returns the stems to save
+   * and play — lead + rhythm replace "guitar" — and the full guitar for tab
+   * sync. On any failure the original stems are returned unchanged.
+   */
+  private async splitGuitarAfterSeparation(
+    stems: Array<{ name: string; buffer: AudioBuffer }>,
+    statusEl: HTMLElement | null,
+    signal?: AbortSignal,
+  ): Promise<{ play: Array<{ name: string; buffer: AudioBuffer }>; extra: Array<{ name: string; buffer: AudioBuffer }> }> {
+    const guitar = stems.find(s => s.name === 'guitar')
+    if (!guitar) return { play: stems, extra: [] }
+    // Automatic only where the browser model runs well (WebGPU, enough memory);
+    // elsewhere the mixer's SPLIT button still offers it on demand.
+    const { isRoformerSupported } = await import('./stems/roformer-adapter')
+    if (!(await isRoformerSupported())) return { play: stems, extra: [] }
+    try {
+      const { splitGuitarLeadRhythm } = await import('./stems/lead-rhythm-adapter')
+      const { lead, rhythm } = await splitGuitarLeadRhythm(guitar.buffer, {
+        signal,
+        onProgress: p => { if (statusEl) statusEl.textContent = p.message || 'Splitting guitar into lead + rhythm…' },
+      })
+      const play = stems.flatMap(s => s.name === 'guitar' ? [{ name: 'guitar_lead', buffer: lead }, { name: 'guitar_rhythm', buffer: rhythm }] : [s])
+      return { play, extra: [guitar] }
+    } catch (err: any) {
+      if (signal?.aborted || err?.name === 'AbortError') throw err
+      console.warn('[stems] lead/rhythm guitar split failed; keeping the single guitar stem', err)
+      return { play: stems, extra: [] }
     }
   }
 
@@ -3527,8 +3563,11 @@ class WebLooper {
           simulatedInterval = null
         }
         isEstimating = false
+        updateProgress(0.97, 'Splitting guitar into lead + rhythm…', true)
+        const split = await this.splitGuitarAfterSeparation(result.stems.map(s => ({ name: s.name, buffer: s.audioBuffer })), statusEl, abortController.signal)
+        if (cancelled) return
         area.remove()
-        const tracksForPlayer = result.stems.map(s => ({ name: s.name, buffer: s.audioBuffer }))
+        const tracksForPlayer = split.play
 
         // Persist so user can come back to this separation later without re-running the model
         let audioPersistenceSucceeded = true
@@ -3539,10 +3578,10 @@ class WebLooper {
             {
               fileName: decoded.fileName,
               duration: decoded.duration,
-              stemNames: result.stems.map(s => s.name),
+              stemNames: tracksForPlayer.map(s => s.name),
               model: localModelId,
             },
-            tracksForPlayer
+            [...tracksForPlayer, ...split.extra]
           )
           localSavedSessionId = savedId
           console.log('[weblooper] Stem session fully persisted (metadata + OPFS audio)', savedId)
@@ -3553,11 +3592,11 @@ class WebLooper {
               id: savedId,
               fileName: decoded.fileName,
               duration: decoded.duration,
-              stemNames: result.stems.map(s => s.name),
+              stemNames: tracksForPlayer.map(s => s.name),
               model: localModelId,
               createdAt: Date.now(),
             },
-            tracksForPlayer,
+            [...tracksForPlayer, ...split.extra],
           )
         } catch (e: any) {
           audioPersistenceSucceeded = false
@@ -3584,7 +3623,7 @@ class WebLooper {
           id: localSavedSessionId,
           fileName: decoded.fileName,
           duration: decoded.duration,
-          stemNames: result.stems.map(s => s.name),
+          stemNames: tracksForPlayer.map(s => s.name),
           model: localModelId,
           createdAt: Date.now(),
         } : undefined)
@@ -4632,7 +4671,69 @@ class WebLooper {
     // ---------- Mixer ----------
     const mixerC = document.getElementById('real-mixer-container')!
     const { createStemMixerUI } = await import('./stems')
-    createStemMixerUI({ container: mixerC, player: stemPlayer, onMixChange: scheduleStemMixPersist })
+    // Full guitar stem kept after a lead/rhythm split (tab sync aligns to it).
+    let fullGuitarForTabs: AudioBuffer | null = realStems.find(s => s.name === 'guitar')?.buffer ?? null
+    if (!fullGuitarForTabs && sessionMeta?.id && realStems.some(s => s.name === 'guitar_lead')) {
+      import('./stems').then(({ loadSessionStemPcm }) => loadSessionStemPcm(sessionMeta.id, 'guitar')).then(b => { if (b) fullGuitarForTabs = b }).catch(() => {})
+    }
+    let splittingGuitar = false
+    const renderMixer = () => createStemMixerUI({
+      container: mixerC,
+      player: stemPlayer,
+      onMixChange: scheduleStemMixPersist,
+      onSplitGuitar: stemPlayer.getStemNames().includes('guitar') ? (btn) => { void splitGuitarInPlace(btn) } : undefined,
+    })
+    const splitGuitarInPlace = async (btn: HTMLButtonElement) => {
+      if (splittingGuitar) return
+      const guitar = realStems.find(s => s.name === 'guitar')
+      if (!guitar) return
+      splittingGuitar = true
+      btn.disabled = true
+      const label = btn.textContent
+      btn.textContent = 'Starting…'
+      try {
+        const { splitGuitarLeadRhythm } = await import('./stems/lead-rhythm-adapter')
+        const { lead, rhythm } = await splitGuitarLeadRhythm(guitar.buffer, {
+          onProgress: p => {
+            btn.textContent = p.phase === 'download'
+              ? `Model ${Math.max(0, Math.min(100, Math.round(((p.progress - 0.02) / 0.08) * 100)))}%`
+              : `${Math.max(0, Math.min(100, Math.round(((p.progress - 0.12) / 0.86) * 100)))}%`
+            btn.title = p.message || ''
+          },
+        })
+        const added = [{ name: 'guitar_lead', buffer: lead }, { name: 'guitar_rhythm', buffer: rhythm }]
+        fullGuitarForTabs = guitar.buffer
+        // Lead + rhythm inherit the guitar fader/mute (not solo).
+        const prev = stemPlayer.getStemMix().guitar
+        await stemPlayer.replaceStems(['guitar'], added)
+        if (prev) for (const n of ['guitar_lead', 'guitar_rhythm']) {
+          stemPlayer.setStemGain(n, prev.gain)
+          stemPlayer.setStemMuted(n, prev.muted)
+        }
+        const gi = realStems.indexOf(guitar)
+        realStems.splice(gi, 1, ...added)
+        const names = stemPlayer.getStemNames()
+        if (sessionMeta) sessionMeta.stemNames = names
+        renderMixer()
+        scheduleStemMixPersist()
+        if (sessionMeta?.id) {
+          const id = sessionMeta.id
+          import('./stems').then(({ addStemsToSession }) => addStemsToSession(id, added, names)).catch(err => console.warn('[stems] could not save lead/rhythm stems', err))
+          import('./drive').then(({ isSignedIn, isSessionInCloud, uploadExtraStemsToCloud }) => {
+            if (isSignedIn() && isSessionInCloud(id)) uploadExtraStemsToCloud(id, added, names).catch(() => {})
+          }).catch(() => {})
+        }
+      } catch (err: any) {
+        console.error('[stems] lead/rhythm guitar split failed', err)
+        btn.disabled = false
+        btn.textContent = label
+        btn.title = `Split failed: ${err?.message || err}`
+        alert(`Couldn't split the guitar: ${err?.message || err}`)
+      } finally {
+        splittingGuitar = false
+      }
+    }
+    renderMixer()
 
     // ---------- Real Lyrics + Chords Panel (Phase 0 integration) ----------
     const lyricsContainer = document.getElementById('real-lyrics-panel')!
@@ -5012,7 +5113,7 @@ class WebLooper {
         sessionId: sessionMeta?.id,
         title: decoded.fileName,
         duration: decoded.duration,
-        getGuitarStem: () => (realStems.find(s => /guitar/i.test(s.name)) ?? realStems.find(s => /other/i.test(s.name)) ?? realStems[0])?.buffer ?? null,
+        getGuitarStem: () => fullGuitarForTabs ?? guitarStemForTabs(realStems),
         getStructure: () => structure,
         getSectionWindow: () => (isLooping ? [loopStart, loopEnd] : null),
         player: {

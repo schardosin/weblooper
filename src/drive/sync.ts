@@ -236,7 +236,13 @@ export async function downloadStemSession(
     // List files in the session folder
     const files = await drive.listFiles(token, `'${session.driveFolderId}' in parents and trashed = false`)
 
-    const stemFiles = files.filter(f => f.name.endsWith('.webm'))
+    // Only the stems the session plays. With a lead/rhythm guitar split the
+    // folder also holds the full guitar.webm (kept for tab sync), which must not
+    // be mixed in on top of lead + rhythm; unfilled 0-byte placeholders are skipped.
+    const audio = files.filter(f => f.name.endsWith('.webm') && f.name !== 'raw.webm' && Number((f as any).size ?? 1) > 0)
+    const has = (n: string) => audio.some(f => f.name === `${n}.webm`)
+    const split = has('guitar_lead') && has('guitar_rhythm')
+    const stemFiles = audio.filter(f => split ? f.name !== 'guitar.webm' : !/^guitar_(lead|rhythm)\.webm$/.test(f.name))
     if (stemFiles.length === 0) {
       onProgress?.({ phase: 'error', message: 'No stem files found in cloud session' })
       return null
@@ -832,6 +838,37 @@ export async function createColabNotebookForSession(
   return fileId
 }
 
+/**
+ * Upload extra stems (e.g. lead + rhythm guitar split in the browser) into an
+ * existing cloud session folder and switch its stemNames. Returns false when
+ * the session is not in the cloud or the browser cannot encode Opus.
+ */
+export async function uploadExtraStemsToCloud(
+  sessionId: string,
+  stems: Array<{ name: string; buffer: AudioBuffer }>,
+  stemNames: string[],
+): Promise<boolean> {
+  if (!isSignedIn()) return false
+  try {
+    const folderId = await sessionFolderId(sessionId)
+    if (!folderId) return false
+    const { encodeToOpusWebM, isOpusEncoderSupported } = await import('../audio/opus-encoder')
+    if (!isOpusEncoderSupported()) return false
+    const token = await getValidToken()
+    for (const stem of stems) {
+      const encoded = await encodeToOpusWebM(stem.buffer, { bitrate: 128_000 })
+      const existing = await drive.findFileByName(token, `${stem.name}.webm`, folderId)
+      if (existing?.id) await drive.updateFile(token, existing.id, encoded, 'audio/webm')
+      else await drive.uploadFile(token, `${stem.name}.webm`, encoded, 'audio/webm', folderId)
+    }
+    await updateCloudStemMeta(sessionId, { stemNames })
+    return true
+  } catch (err) {
+    console.warn('[drive-sync] uploadExtraStemsToCloud failed', err)
+    return false
+  }
+}
+
 export async function updateCloudStemMeta(
   sessionId: string,
   updates: Partial<StemSessionMeta>
@@ -1109,6 +1146,10 @@ export async function createExternalStemSession(
 
   // Upload meta.json with YouTube info + status: 'processing'
   const stemNames = ['drums', 'bass', 'guitar', 'piano', 'vocals', 'other']
+  // Lead/rhythm guitar split (CLI + Colab second pass) also needs placeholders
+  // so the runner can fill them while weblooper keeps drive.file access. They
+  // only become part of the session when the runner lists them in stemNames.
+  const placeholderNames = [...stemNames, 'guitar_lead', 'guitar_rhythm']
 
   const meta = {
     id: sessionId,
@@ -1130,7 +1171,7 @@ export async function createExternalStemSession(
   // External runners overwrite these via files().update() — not delete+create —
   // so drive.file scope still allows the site to read the filled stems.
   const placeholder = new ArrayBuffer(0)
-  for (const stem of stemNames) {
+  for (const stem of placeholderNames) {
     await drive.uploadFile(token, `${stem}.webm`, placeholder, 'audio/webm', folderId)
   }
 

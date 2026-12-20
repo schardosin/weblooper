@@ -313,6 +313,60 @@ export async function loadStemSession(
   return { meta, stems }
 }
 
+/**
+ * Add stems to an existing session (e.g. lead + rhythm guitar split in the
+ * browser) and set the stems the session plays. Existing .pcm files are kept,
+ * so the full guitar stays available for tab sync.
+ */
+export async function addStemsToSession(
+  id: string,
+  stems: Array<{ name: string; buffer: AudioBuffer }>,
+  stemNames: string[],
+): Promise<void> {
+  const dir = await sessionDir(id, true)
+  if (!dir) throw new Error('OPFS is not available')
+  for (const stem of stems) {
+    const buf = stem.buffer
+    const ch = buf.numberOfChannels, len = buf.length
+    const bytes = new ArrayBuffer(12 + ch * len * 4)
+    const view = new DataView(bytes)
+    view.setUint32(0, buf.sampleRate, true)
+    view.setUint8(4, ch)
+    view.setUint32(8, len, true)
+    const f32 = new Float32Array(bytes, 12)
+    for (let c = 0; c < ch; c++) f32.set(buf.getChannelData(c), c * len)
+    const handle = await dir.getFileHandle(`${stem.name}.pcm`, { create: true })
+    const writable = await (handle as any).createWritable()
+    await writable.write(bytes)
+    await writable.close()
+  }
+  const list = readMetaList()
+  const idx = list.findIndex(m => m.id === id)
+  if (idx >= 0) {
+    list[idx] = { ...list[idx], stemNames: [...stemNames] }
+    writeMetaList(list)
+  }
+}
+
+/** Load one extra stem (.pcm) of a session that is not in its stemNames (e.g. full guitar after a split). */
+export async function loadSessionStemPcm(id: string, name: string): Promise<AudioBuffer | null> {
+  const dir = await sessionDir(id, false)
+  if (!dir) return null
+  try {
+    const bytes = await (await (await dir.getFileHandle(`${name}.pcm`)).getFile()).arrayBuffer()
+    if (bytes.byteLength < 12) return null
+    const view = new DataView(bytes)
+    const sr = view.getUint32(0, true), ch = view.getUint8(4), len = view.getUint32(8, true)
+    if (!ch || !len) return null
+    const out = new AudioBuffer({ length: len, numberOfChannels: ch, sampleRate: sr })
+    const f32 = new Float32Array(bytes, 12)
+    for (let c = 0; c < ch; c++) out.copyToChannel(f32.subarray(c * len, c * len + len), c)
+    return out
+  } catch {
+    return null
+  }
+}
+
 /** List all known sessions (newest first) */
 export function listStemSessions(): StemSessionMeta[] {
   return readMetaList()

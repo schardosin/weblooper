@@ -20,6 +20,25 @@ BS-RoFormer SW scores roughly +3 to +6 dB SDR over `htdemucs_6s` on every stem (
 
 **BS-RoFormer in the browser** (`src/stems/roformer-adapter.ts`, `workers/roformer-worker.ts`, `roformer-dsp.ts`): the fp16 ONNX export from `huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx` is downloaded once with MB progress and cached in Cache Storage (`weblooper-models-v1`). Audio is processed at 44.1 kHz stereo in fixed 4 s chunks (the graph's trace length, T = 345 frames) joined with a 50% Hann overlap-add. STFT/iSTFT run in JavaScript and match `torch.stft(n_fft=2048, hop=512, hann, center=True)` — the export's I/O contract.
 
+### Lead / rhythm guitar split (browser, CLI and Colab)
+
+After BS-RoFormer SW, a second model runs on the isolated **guitar** stem: **Mel-Band RoFormer Lead/Rhythm Guitar** by listra92 (OpenRAIL++). The checkpoint is `model_mel_band_roformer_ep_72_sdr_3.2232.ckpt` (337 MB, SHA-256 `b3c47bca…7eef`), from `huggingface.co/listra92/MyModels`. It is downloaded once and verified. It writes `guitar_lead` (solos, melodies, fills) and `guitar_rhythm` (chords, riffs). The two sum back to the guitar stem, with a residual of about −94 dB. On Apple Silicon (MPS) it takes about 5 s per minute of audio.
+
+- **Playback:** the session's `stemNames` list `guitar_lead` and `guitar_rhythm` *instead of* `guitar`, so the mixer shows **Lead guitar** and **Rhythm guitar** rows that can be soloed or muted on their own. `guitar.webm` is still uploaded to the Drive folder: tab sync uses it, and `downloadStemSession` skips it whenever both split stems exist, so the guitar is never doubled.
+- **Tab sync:** `guitarStemForTabs()` (`src/stems/guitar-split.ts`) aligns tabs to the full guitar stem, or to lead + rhythm summed when only the split is present.
+- **Fallback:** if the model can't be downloaded or loaded, the run keeps the normal six stems and logs a warning. Turn the split off with `weblooper-stems run --no-guitar-split` or `"splitGuitar": false` in the job payload, or untick `SPLIT_GUITAR` in Colab.
+- **Loader note:** audio-separator always builds Mel-Band RoFormer mask estimators with an MLP expansion of 4, but this checkpoint was trained with `mlp_expansion_factor: 2`. The pipeline therefore overrides that default while loading (`_mel_band_mask_estimator_fix`). The model's YAML is bundled in `weblooper_stems/models/`.
+- **Quality:** the model's validation SDR is about 3.2 dB, which is modest. It separates well when the lead is a distinct part (a solo over a riff). It is weaker when both guitars play the same thing, and some lead can bleed into rhythm and the other way round.
+
+**In the browser** (`src/stems/lead-rhythm-adapter.ts`, `workers/lead-rhythm-worker.ts`, `lead-rhythm-dsp.ts`):
+- **Automatic after separation:** after a browser separation on a WebGPU device, the guitar is split automatically.
+- **On demand:** any session that still has a single `guitar` stem shows **SPLIT** on its mixer row. This covers older sessions and CLI/Colab runs made with `--no-guitar-split`. SPLIT swaps the row for Lead guitar and Rhythm guitar in place, keeping position, loop, speed and the guitar's fader. It saves `guitar_lead.pcm` / `guitar_rhythm.pcm` next to `guitar.pcm` and, for cloud sessions, uploads both `.webm` files.
+- **Graph:** the ONNX graph (`public/models/guitar-lead-rhythm/lead_rhythm_core.onnx`, 9 MB) is the model's band split, transformers and mask estimator. Every weight is *external data* pointing into the original, unmodified checkpoint, which is fetched once from Hugging Face (pinned commit) and cached in Cache Storage. No re-hosted weights.
+- **DSP in JavaScript:** STFT (n_fft 2048, hop 441), mel-band gathering, mask averaging and the iSTFT run in JS. The audio is processed in 3 s chunks with 50% overlap. Rhythm is the guitar minus the lead, so the two always sum to the guitar.
+- **Verification:** the browser output matches PyTorch at about 64 dB SNR on a real guitar chunk (`npm run test:lead-rhythm-model`). On an M-series Mac, one minute of guitar takes about 30 s on the first run, including the download.
+- **Rebuilding:** regenerate the graph with `cli/weblooper-stems/tools/export_lead_rhythm_onnx.py`.
+- **Export workarounds:** WebGPU allows at most 10 storage buffers per shader, so wide Concat/Split nodes are split into trees. float64 Cast constants are folded, and the rotary embedding, GLU and reshapes are traced in an export-friendly but identical form.
+
 ### htdemucs_6s fallback (demucs-rs)
 
 **Important (May 2026):** The original Hugging Face repo `nikhilunni/demucs-rs` now returns 404.  

@@ -15,11 +15,12 @@ from typing import Any
 from weblooper_stems import __version__
 from weblooper_stems.drive import DriveError, patch_meta, upload_or_replace
 from weblooper_stems.pipeline import (
+    ALL_STEM_NAMES,
     DEFAULT_MODEL,
-    STEM_NAMES,
     analyze_structure_safe,
     detect_device,
     download_youtube_audio,
+    playback_stem_names,
     run_pipeline,
     separate_stems,
 )
@@ -89,7 +90,7 @@ def validate_job(job: dict[str, Any]) -> None:
             )
 
 
-def cmd_run(job_arg: str, analyze: bool = True) -> int:
+def cmd_run(job_arg: str, analyze: bool = True, split_guitar: bool = True) -> int:
     job = load_job(job_arg)
     validate_job(job)
 
@@ -99,6 +100,7 @@ def cmd_run(job_arg: str, analyze: bool = True) -> int:
     model = job.get("model") or DEFAULT_MODEL
     session_id = job.get("sessionId") or "?"
     title_hint = job.get("title") or ""
+    split_guitar = split_guitar and job.get("splitGuitar", True) is not False
 
     print("=" * 50)
     print(f"weblooper-stems v{__version__}")
@@ -108,6 +110,7 @@ def cmd_run(job_arg: str, analyze: bool = True) -> int:
     if title_hint:
         print(f"Title:    {title_hint}")
     print(f"Model:    {model}")
+    print(f"Guitar:   {'split into lead + rhythm' if split_guitar else 'single stem'}")
     print(f"Device:   {detect_device()}")
     print("=" * 50)
 
@@ -137,12 +140,13 @@ def cmd_run(job_arg: str, analyze: bool = True) -> int:
             model=model,
             on_stage=lambda s, p: report(s, p),
             analyze=analyze,
+            split_guitar=split_guitar,
         )
 
         report("upload", 0.9)
         print("\nUploading stems to Google Drive…")
         uploaded: list[str] = []
-        for stem_name in STEM_NAMES:
+        for stem_name in ALL_STEM_NAMES:
             path = encoded.get(stem_name)
             if not path:
                 continue
@@ -153,13 +157,16 @@ def cmd_run(job_arg: str, analyze: bool = True) -> int:
 
         if not uploaded:
             raise RuntimeError("No stems uploaded")
+        # The app plays these; with a guitar split, lead + rhythm replace "guitar"
+        # (guitar.webm stays in the folder for tab sync / fallback).
+        playback = playback_stem_names(uploaded)
 
         processed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         final_meta: dict[str, Any] = {
             "status": "ready",
             "stage": "done",
             "progress": 1.0,
-            "stemNames": uploaded,
+            "stemNames": playback,
             "model": f"local-{model}",
             "source": "local-cli",
             "processedAt": processed_at,
@@ -175,7 +182,7 @@ def cmd_run(job_arg: str, analyze: bool = True) -> int:
         print("=" * 50)
         print("SUCCESS")
         print("=" * 50)
-        print(f"{len(uploaded)} stems uploaded to Drive.")
+        print(f"{len(uploaded)} stems uploaded to Drive (playing: {', '.join(playback)}).")
         print(f"processedAt: {processed_at}")
         if structure:
             print(f"Song structure: {len(structure.get('sections') or [])} sections uploaded.")
@@ -297,6 +304,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Base64url job payload from weblooper, or path to weblooper-job-*.json",
     )
     run_p.add_argument(
+        "--no-guitar-split",
+        action="store_true",
+        help="Do not split the guitar stem into lead + rhythm (Mel-Band RoFormer)",
+    )
+    run_p.add_argument(
         "--no-analyze",
         action="store_true",
         help="Skip song structure analysis (tempo, bars, sections)",
@@ -314,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "run":
-        return cmd_run(args.job, analyze=not args.no_analyze)
+        return cmd_run(args.job, analyze=not args.no_analyze, split_guitar=not args.no_guitar_split)
     if args.command == "analyze":
         return cmd_analyze(args.job)
 

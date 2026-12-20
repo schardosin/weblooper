@@ -27,6 +27,7 @@ uvx weblooper-stems@0.2.0 run '<payload-from-site>'
 Options:
 
 - `run --no-analyze '<payload>'` — separate stems only, skip structure analysis.
+- `run --no-guitar-split '<payload>'` — keep a single guitar stem. By default the guitar stem is split again into `guitar_lead` + `guitar_rhythm` with **Mel-Band RoFormer Lead/Rhythm Guitar** (listra92, OpenRAIL++; 337 MB, downloaded once). If the split fails, the normal six stems are still uploaded.
 - `analyze '<payload>'` — re-run download + separation + structure analysis for an existing session and patch only `songStructure` / `songStructureProcessedAt` (stems are not re-uploaded).
 
 

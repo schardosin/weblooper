@@ -34,6 +34,8 @@ export {
   loadStemSessionTabFile,
   deleteStemSessionTabFile,
   type StemSessionMeta,
+  addStemsToSession,
+  loadSessionStemPcm,
 } from './persistence'
 
 // Local CLI (uvx) job helpers — Drive handoff for native Demucs on the user's machine
@@ -53,3 +55,4 @@ export {
 } from './local-cli'
 
 // Browser separation: BS-RoFormer SW (WebGPU) with demucs-rs htdemucs_6s as fallback.
+export { hasGuitarSplit, sumAudioBuffers, guitarStemForTabs } from './guitar-split'

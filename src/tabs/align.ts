@@ -432,6 +432,29 @@ export function snapToDownbeats(times: number[], downbeatsSec: number[], toleran
       out[b] = db[best]; snapped[b] = true; used.add(best)
     }
   }
+  // Gap filling: when the downbeats strictly between two snapped bars match the
+  // number of unsnapped bars between them one-to-one, those bars belong on them
+  // (their DTW estimate was just outside the tolerance, e.g. a muted/bent bar).
+  const idxOf = new Map<number, number>()
+  for (const k of used) idxOf.set(db[k], k)
+  {
+    let p = -1
+    for (let b = 0; b < out.length; b++) {
+      if (!snapped[b]) continue
+      const gap = b - p - 1
+      if (p >= 0 && gap > 0) {
+        const ka = idxOf.get(out[p]), kb = idxOf.get(out[b])
+        if (ka !== undefined && kb !== undefined && kb - ka - 1 === gap) {
+          for (let g = 1; g <= gap; g++) {
+            const k = ka + g
+            if (used.has(k) || Math.abs(db[k] - times[p + g]) > 4 * toleranceMs) continue
+            out[p + g] = db[k]; snapped[p + g] = true; used.add(k)
+          }
+        }
+      }
+      p = b
+    }
+  }
   const delta = out.map((t, i) => t - times[i])
   let prev = -1
   for (let b = 0; b < out.length; b++) {
@@ -472,10 +495,53 @@ function fitFirstBar(times: number[], bars: PlayedBar[], notes: ScoreNote[], a: 
   return best
 }
 
-export function confidenceFrom(meanCost: number, snappedRatio: number, hasDownbeats: boolean): SyncConfidence {
-  if (!Number.isFinite(meanCost)) return 'none'
-  if (meanCost < 0.35 && (!hasDownbeats || snappedRatio >= 0.7)) return 'high'
-  if (meanCost < 0.5) return 'medium'
+/**
+ * Mean local cost of the score against audio frames picked at random from the
+ * aligned region: what a match "by chance" costs for *this* recording. Real
+ * guitar stems (distortion, mutes, bends, bleed) raise every cost, so the
+ * aligned cost is judged relative to this baseline instead of in absolute terms.
+ */
+export function chanceCost(s: Features, a: Features, path: Int32Array): number {
+  const n = path.length / 2
+  if (n < 2) return 1
+  const j0 = path[1], j1 = Math.max(j0 + 1, path[path.length - 1])
+  const span = j1 - j0 + 1
+  let seed = 0x9e3779b9
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32)
+  let sum = 0, cnt = 0
+  const step = Math.max(1, Math.floor(n / 4000))
+  for (let p = 0; p < n; p += step) {
+    for (let r = 0; r < 4; r++) {
+      sum += localCost(s, a, path[2 * p], Math.min(a.frames - 1, j0 + Math.floor(rnd() * span)))
+      cnt++
+    }
+  }
+  return cnt ? sum / cnt : 1
+}
+
+/** 0 = no better than chance, 1 = perfect. */
+export function matchContrast(meanCost: number, baseline: number): number {
+  if (!Number.isFinite(meanCost) || !Number.isFinite(baseline) || baseline <= 0) return 0
+  return Math.max(0, Math.min(1, 1 - meanCost / baseline))
+}
+
+/**
+ * Confidence is about *where the bars land*, not how clean the guitar sounds.
+ * - With Song Map downbeats: the share of bars that landed on a downbeat is the
+ *   main evidence; the note match only has to be clearly better than chance.
+ * - Without downbeats: judged on how much better than chance the match is.
+ * Absolute DTW cost is not used: distortion, palm mutes, bends and bleed raise
+ * it on real stems even when the alignment is exact.
+ */
+export function confidenceFrom(contrast: number, snappedRatio: number, hasDownbeats: boolean): SyncConfidence {
+  if (!Number.isFinite(contrast)) return 'none'
+  if (hasDownbeats) {
+    if (snappedRatio >= 0.7 && contrast >= 0.25) return 'high'
+    if ((snappedRatio >= 0.4 && contrast >= 0.15) || contrast >= 0.4) return 'medium'
+    return 'low'
+  }
+  if (contrast >= 0.4) return 'high'
+  if (contrast >= 0.25) return 'medium'
   return 'low'
 }
 
@@ -500,11 +566,15 @@ export interface AlignResult {
   confidence: SyncConfidence
   barTimesMs: number[]
   meanCost: number
+  /** How much better than chance the match is (0–1). */
+  contrast: number
+  /** Share of bars that landed on a Song Map downbeat (0 without downbeats). */
+  snappedRatio: number
 }
 
 export function alignTab(input: AlignInput): AlignResult {
   const { notes, bars } = input
-  if (!bars.length) return { syncPoints: [], confidence: 'none', barTimesMs: [], meanCost: 1 }
+  if (!bars.length) return { syncPoints: [], confidence: 'none', barTimesMs: [], meanCost: 1, contrast: 0, snappedRatio: 0 }
   const scoreEnd = Math.max(bars[bars.length - 1].endMs, ...notes.map(n => n.startMs + n.durMs))
   const audioSec = input.samples.length / input.sampleRate
   const hop = chooseHop(scoreEnd / 1000, audioSec)
@@ -551,5 +621,6 @@ export function alignTab(input: AlignInput): AlignResult {
   let sum = 0
   for (let p = 0; p < dtw.pathCost.length; p++) sum += dtw.pathCost[p]
   const meanCost = dtw.pathCost.length ? sum / dtw.pathCost.length : 1
-  return { syncPoints, confidence: confidenceFrom(meanCost, snappedRatio, !!input.downbeats?.length), barTimesMs: times, meanCost }
+  const contrast = matchContrast(meanCost, chanceCost(s, a, dtw.path))
+  return { syncPoints, confidence: confidenceFrom(contrast, snappedRatio, !!input.downbeats?.length), barTimesMs: times, meanCost, contrast, snappedRatio }
 }

@@ -108,6 +108,49 @@ const maxErr = (times, truth) => Math.max(...errors(times, truth))
   console.log('✓ anchor at bar 9 honoured, other bars within 40 ms')
 }
 
+// 5b) Distorted guitar (saturation, power-chord fifths, vibrato, palm mutes, bleed):
+// absolute match cost is much higher than clean audio, but the alignment is
+// still right, so confidence must stay high — it reflects bar placement.
+{
+  seed = 4242
+  const score = makeScore(24)
+  const f = score.bars.map((_, b) => 1 + 0.05 * Math.sin(b * 0.7))
+  const trueStarts = []
+  let t = 3000
+  for (let b = 0; b < score.bars.length; b++) { trueStarts.push(t); t += score.barMs * f[b] }
+  const total = Math.ceil(((t + 1500) / 1000) * SR)
+  const out = new Float32Array(total)
+  for (let i = 0; i < total; i++) out[i] = (rand() * 2 - 1) * 10 ** (-24 / 20)
+  for (const n of score.notes) {
+    const b = Math.floor(n.startMs / score.barMs + 1e-6)
+    const start = Math.round(((trueStarts[b] + (n.startMs - b * score.barMs) * f[b]) / 1000) * SR)
+    const len = Math.round(((n.durMs * f[b]) / 1000) * SR)
+    const muted = rand() < 0.4
+    const f0 = 440 * 2 ** ((n.pitch - 69 + (rand() - 0.5) * 0.6) / 12)
+    let ph = 0, ph5 = 0
+    for (let i = 0; i < len && start + i < total; i++) {
+      const env = Math.exp(-i / ((muted ? 0.04 : 0.3) * SR)) * Math.min(1, i / 30)
+      const fb = f0 * (1 + 0.008 * Math.sin((2 * Math.PI * 5.5 * i) / SR))
+      ph += (2 * Math.PI * fb) / SR; ph5 += (2 * Math.PI * fb * 1.4983) / SR
+      out[start + i] += Math.tanh(25 * 0.3 * env * (Math.sin(ph) + 0.8 * Math.sin(ph5) + 0.5 * Math.sin(2 * ph))) * 0.4
+    }
+  }
+  const downbeats = trueStarts.map(x => (x + (rand() - 0.5) * 20) / 1000)
+  const r = alignTab({ notes: score.notes, bars: score.bars, samples: out, sampleRate: SR, downbeats })
+  const err = maxErr(r.barTimesMs, trueStarts)
+  if (process.env.DEBUG_ALIGN) console.log(errors(r.barTimesMs, trueStarts).map(e => e.toFixed(0)).join(' '))
+  console.log(`  distorted: cost ${r.meanCost.toFixed(3)}, contrast ${r.contrast.toFixed(3)}, snapped ${(r.snappedRatio * 100).toFixed(0)} %, confidence ${r.confidence}, max error ${err.toFixed(0)} ms`)
+  assert(err <= 40, `distorted guitar: every bar within 40 ms (got ${err.toFixed(0)})`)
+  assert.equal(r.confidence, 'high', 'a correct sync on a distorted stem is reported as high')
+  // A tab for a different riff on the same audio must not be called high/medium.
+  seed = 777
+  const wrong = makeScore(24)
+  const rw = alignTab({ notes: wrong.notes, bars: wrong.bars, samples: out, sampleRate: SR, downbeats })
+  console.log(`  wrong tab: contrast ${rw.contrast.toFixed(3)}, snapped ${(rw.snappedRatio * 100).toFixed(0)} %, confidence ${rw.confidence}`)
+  assert.equal(rw.confidence, 'low', 'a tab for different music is reported as low')
+  console.log('✓ distorted guitar stem: correct sync reported as high; wrong tab reported as low')
+}
+
 // 6) Pure noise → low confidence.
 {
   seed = 99

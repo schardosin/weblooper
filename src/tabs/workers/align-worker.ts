@@ -2,7 +2,7 @@
 /**
  * Alignment worker: tab notes + guitar stem → alphaTab sync points.
  *   in:  { type: 'align', samples, sr, notes, bars, downbeats, sectionWindowMs, anchors, offsetMs }
- *   out: { type: 'progress', stage, fraction } | { type: 'result', syncPoints, confidence, barTimesMs, meanCost } | { type: 'error', message }
+ *   out: { type: 'progress', stage, fraction } | { type: 'result', syncPoints, confidence, barTimesMs, meanCost, contrast, snappedRatio } | { type: 'error', message }
  */
 import { alignTab, type PlayedBar, type ScoreNote } from '../align'
 

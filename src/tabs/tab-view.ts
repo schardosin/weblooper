@@ -59,6 +59,12 @@ interface Storage {
 }
 
 const CONFIDENCE_LABEL: Record<SyncConfidence, string> = { high: 'high', medium: 'medium', low: 'low', none: 'tab tempo' }
+const CONFIDENCE_HINT: Record<SyncConfidence, string> = {
+  high: 'Bars line up with the Song Map and the notes clearly match the guitar stem.',
+  medium: 'Most bars line up, but some may be off. Play through and use Adjust if needed.',
+  low: 'The tab and the guitar stem did not match well. Check the tab is for this recording, or use Adjust → Set bar N here.',
+  none: 'Not auto-synced: the cursor follows the tab’s own tempo.',
+}
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
@@ -144,7 +150,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
       const conf: SyncConfidence = sheet?.confidence ?? 'none'
       const badge = state === 'aligning'
         ? '<span class="tab-badge tab-badge-pending">Syncing…</span>'
-        : `<span class="tab-badge tab-badge-${conf}" data-role="badge" data-confidence="${conf}">${conf === 'none' ? 'Tab tempo' : `Synced · ${CONFIDENCE_LABEL[conf]}`}</span>`
+        : `<span class="tab-badge tab-badge-${conf}" data-role="badge" data-confidence="${conf}" title="${esc(CONFIDENCE_HINT[conf])}">${conf === 'none' ? 'Tab tempo' : `Synced · ${CONFIDENCE_LABEL[conf]}`}</span>`
       toolbar.innerHTML = `
         <div class="tab-title"><span class="tab-file" title="${esc(sheet?.fileName ?? '')}">${esc(sheet?.fileName ?? 'Tab')}</span><span class="tab-track">${esc(track?.name || `Track ${trackIndex + 1}`)}</span>${badge}</div>
         <div class="tab-actions">

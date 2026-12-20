@@ -1,0 +1,78 @@
+/* Song Map: tempo header, colour-coded section strip and bar ruler. */
+.songmap {
+  --sm-intro: #64748b; --sm-verse: #3b82f6; --sm-pre-chorus: #14b8a6; --sm-chorus: #10b981;
+  --sm-bridge: #f59e0b; --sm-solo: #f43f5e; --sm-inst: #8b5cf6; --sm-break: #71717a; --sm-outro: #475569;
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; width: 100%;
+}
+.songmap-header { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 12px; color: #a1a1aa; }
+.songmap-info { display: flex; align-items: baseline; gap: 10px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.songmap-tempo { color: #e4e4e7; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.songmap-pos { font-family: ui-monospace, monospace; color: #34d399; font-variant-numeric: tabular-nums; }
+.songmap-snap, .songmap-nav { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.songmap-snap { padding: 2px; background: #18181b; border: 1px solid #27272a; border-radius: 10px; }
+.songmap-snap-label { padding: 0 6px; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #71717a; }
+.songmap-snap button { min-height: 26px; padding: 2px 8px; border-radius: 8px; font-size: 11px; color: #a1a1aa; }
+.songmap-snap button[aria-pressed="true"] { background: #10b981; color: #052e16; font-weight: 600; }
+.songmap-snap button:disabled, .songmap-nav button:disabled { opacity: .35; cursor: default; }
+.songmap-nav button { min-height: 30px; padding: 2px 10px; border: 1px solid #3f3f46; border-radius: 10px; background: #27272a; font-size: 11px; white-space: nowrap; }
+.songmap-body { position: relative; height: 40px; min-width: 0; }
+.songmap-strip { position: absolute; inset: 0; }
+.songmap-strip[hidden], .songmap-status[hidden] { display: none; }
+.songmap-block {
+  position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+  min-width: 2px; padding: 0 4px; overflow: hidden; border-radius: 8px; border: 1px solid rgba(0,0,0,.35);
+  background: var(--sm-color, #52525b); color: #fff; font-size: 12px; font-weight: 600; text-shadow: 0 1px 1px rgba(0,0,0,.4);
+  transition: opacity .12s, box-shadow .12s; touch-action: manipulation; -webkit-user-select: none; user-select: none;
+}
+.songmap-block-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.songmap-block-compact { font-size: 10px; padding: 0 1px; }
+.songmap-block:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.songmap-has-selection .songmap-block:not(.songmap-block-selected) { opacity: .4; }
+.songmap-block-selected { box-shadow: inset 0 0 0 2px #fff; z-index: 1; }
+.songmap-label-intro { --sm-color: var(--sm-intro); }
+.songmap-label-verse { --sm-color: var(--sm-verse); }
+.songmap-label-pre-chorus { --sm-color: var(--sm-pre-chorus); }
+.songmap-label-chorus { --sm-color: var(--sm-chorus); }
+.songmap-label-bridge { --sm-color: var(--sm-bridge); }
+.songmap-label-solo { --sm-color: var(--sm-solo); }
+.songmap-label-inst { --sm-color: var(--sm-inst); }
+.songmap-label-break { --sm-color: var(--sm-break); }
+.songmap-label-outro { --sm-color: var(--sm-outro); }
+.songmap-status { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px dashed #3f3f46; border-radius: 10px; font-size: 12px; color: #a1a1aa; overflow: hidden; }
+.songmap-msg { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.songmap-error { color: #fb7185; }
+.songmap-status button { flex-shrink: 0; min-height: 28px; padding: 2px 10px; border-radius: 9px; border: 1px solid #3f3f46; background: #27272a; font-size: 11px; white-space: nowrap; color: #e4e4e7; }
+.songmap-status button:disabled { opacity: .5; cursor: not-allowed; }
+.songmap-spinner { width: 14px; height: 14px; border: 2px solid rgba(52,211,153,.3); border-top-color: #34d399; border-radius: 50%; animation: songmap-spin 1s linear infinite; flex-shrink: 0; }
+@keyframes songmap-spin { to { transform: rotate(360deg); } }
+.songmap-ruler { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.songmap-ruler[hidden] { display: none; }
+#stem-bar-counter { font-family: ui-monospace, monospace; font-size: 12px; color: #34d399; white-space: nowrap; }
+#stem-bar-counter:empty { display: none; }
+
+@media (max-width: 700px) {
+  .songmap-header { flex-wrap: wrap; gap: 4px 6px; }
+  .songmap-info { flex-basis: 100%; }
+  .songmap-snap-label { display: none; }
+  .songmap-nav { margin-left: auto; }
+  .songmap-nav button { min-height: 26px; padding: 2px 6px; }
+  .songmap-snap button { min-height: 24px; padding: 2px 6px; }
+  .songmap-body { height: 32px; }
+  .songmap-status { font-size: 11px; gap: 4px; padding: 0 6px; }
+  .songmap-status button { min-height: 24px; padding: 2px 6px; font-size: 10px; }
+}
+@media (max-height: 700px) {
+  .songmap { gap: 3px; }
+  .songmap-body { height: 32px; }
+  .songmap-snap button, .songmap-nav button { min-height: 24px; }
+}
+@media (max-height: 600px) and (min-width: 701px) {
+  .songmap-body { height: 26px; }
+  .songmap-header { font-size: 11px; }
+  .songmap-snap button, .songmap-nav button { min-height: 22px; padding-top: 0; padding-bottom: 0; }
+  .songmap-status button { min-height: 22px; padding-top: 0; padding-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .songmap-block { transition: none; }
+  .songmap-spinner { animation: none; }
+}

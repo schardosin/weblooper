@@ -216,6 +216,8 @@ try {
         return rect.top >= bounds.top && rect.bottom <= bounds.bottom + 1
       })
     })
+    if (!emptyFits) console.log(await page.evaluate(() => [...document.querySelectorAll('.stem-practice-shell > *, #stem-page-player > *')].map(e => [e.className.slice(0, 26), Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().height)])))
+    if (!emptyFits) console.log(await page.locator('.stem-practice-loops-panel').evaluate(panel => { const b = panel.getBoundingClientRect(); return { panel: [b.top, b.bottom], els: [...panel.querySelectorAll('button, #stem-no-presets-hint')].filter(e => e.getClientRects().length).map(e => [e.id || e.textContent.trim().slice(0, 12), e.getBoundingClientRect().top, e.getBoundingClientRect().bottom]) } }))
     assert(emptyFits, `${width}x${height}: empty saved loops fit`)
   }
   await page.locator('#exit-stem-real').click()

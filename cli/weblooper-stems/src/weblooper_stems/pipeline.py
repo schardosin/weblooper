@@ -1,7 +1,8 @@
-"""Download → Demucs → Opus/WebM encode pipeline."""
+"""Download → BS-RoFormer SW (or Demucs) → Opus/WebM encode → structure analysis."""
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import tempfile
@@ -9,7 +10,10 @@ import time
 from pathlib import Path
 
 STEM_NAMES = ["drums", "bass", "guitar", "piano", "vocals", "other"]
-DEFAULT_MODEL = "htdemucs_6s"
+DEFAULT_MODEL = "bs_roformer_sw"
+DEMUCS_FALLBACK_MODEL = "htdemucs_6s"
+MODEL_CHECKPOINTS = {"bs_roformer_sw": "BS-Roformer-SW.ckpt"}
+_STEM_TOKEN_RE = re.compile(r"(drums|bass|guitar|piano|vocals|other)", re.IGNORECASE)
 
 
 def detect_device() -> str:
@@ -156,9 +160,92 @@ def download_youtube_audio(youtube_url: str, out_dir: Path) -> tuple[Path, str, 
     return wav_path, title, duration
 
 
+def _stem_name_from_filename(filename: str) -> str | None:
+    """Return the canonical stem name for an audio-separator output file name.
+
+    audio-separator names outputs like ``audio_(Vocals)_BS-Roformer-SW.wav``; we
+    pick the last case-insensitive stem token in the file name.
+    """
+    matches = _STEM_TOKEN_RE.findall(Path(filename).stem)
+    if not matches:
+        return None
+    return matches[-1].lower()
+
+
 def separate_stems(audio_path: Path, out_dir: Path, model: str = DEFAULT_MODEL) -> Path:
     """
-    Run Demucs (htdemucs_6s by default) and write stem WAVs with soundfile.
+    Separate ``audio_path`` into the 6 weblooper stems and return the stem directory.
+
+    ``bs_roformer_sw`` (default) runs through ``audio-separator``; any model whose
+    name starts with ``htdemucs`` uses the legacy Demucs path.
+    """
+    if model.startswith("htdemucs"):
+        return _separate_with_demucs(audio_path, out_dir, model=model)
+    return _separate_with_audio_separator(audio_path, out_dir, model=model)
+
+
+def _separate_with_audio_separator(audio_path: Path, out_dir: Path, model: str) -> Path:
+    """Run BS-RoFormer SW via audio-separator and rename outputs to <stem>.wav."""
+    from audio_separator.separator import Separator
+
+    checkpoint = MODEL_CHECKPOINTS.get(model)
+    if not checkpoint:
+        raise ValueError(
+            f"Unknown model {model!r}. Supported: {', '.join(MODEL_CHECKPOINTS)} or htdemucs*"
+        )
+
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    stem_dir = out_dir / model / audio_path.stem
+    stem_dir.mkdir(parents=True, exist_ok=True)
+
+    print(f"Running {model} ({checkpoint}) stem separation on {detect_device()}…")
+    print("(First run may download model weights.)")
+    print()
+
+    separator = Separator(output_dir=str(stem_dir), output_format="WAV", use_autocast=True)
+    separator.load_model(checkpoint)
+
+    t0 = time.time()
+    outputs = separator.separate(str(audio_path)) or []
+    print(f"\nSeparation complete in {time.time() - t0:.1f}s")
+
+    # Fall back to scanning the directory if the API returned nothing useful
+    output_paths: list[Path] = []
+    for out in outputs:
+        p = Path(out)
+        if not p.is_absolute():
+            p = stem_dir / p
+        output_paths.append(p)
+    if not output_paths:
+        output_paths = list(stem_dir.glob("*.wav"))
+
+    for src in output_paths:
+        if not src.is_file():
+            continue
+        name = _stem_name_from_filename(src.name)
+        if not name:
+            print(f"  WARNING: could not map output {src.name} to a stem")
+            continue
+        dest = stem_dir / f"{name}.wav"
+        if src.resolve() != dest.resolve():
+            if dest.exists():
+                dest.unlink()
+            src.rename(dest)
+        size_mb = dest.stat().st_size / (1024 * 1024)
+        print(f"  {name}.wav: {size_mb:.1f} MB")
+
+    found = [p.name for p in stem_dir.glob("*.wav")]
+    print(f"Stems written to {stem_dir}: {found}")
+    for name in STEM_NAMES:
+        if not (stem_dir / f"{name}.wav").exists():
+            print(f"  WARNING: {name}.wav not found")
+    return stem_dir
+
+
+def _separate_with_demucs(audio_path: Path, out_dir: Path, model: str = DEMUCS_FALLBACK_MODEL) -> Path:
+    """
+    Run Demucs (htdemucs_6s fallback) and write stem WAVs with soundfile.
 
     Avoids demucs.separate.main → torchaudio.save, which requires TorchCodec on
     torchaudio 2.9+ and fails when torchcodec is missing.
@@ -276,9 +363,13 @@ def run_pipeline(
     work_dir: Path | None = None,
     model: str = DEFAULT_MODEL,
     on_stage=None,
-) -> tuple[dict[str, Path], str, float]:
+    analyze: bool = True,
+) -> tuple[dict[str, Path], str, float, dict | None]:
     """
-    Full local pipeline. Returns (encoded_webm_paths, title, duration).
+    Full local pipeline. Returns (encoded_webm_paths, title, duration, structure).
+
+    ``structure`` is a SongStructure dict (camelCase, matches the TS type) or
+    ``None`` when analysis was skipped or failed — stems still succeed.
     on_stage(stage: str, progress: float) optional callback.
     """
 
@@ -305,5 +396,28 @@ def run_pipeline(
     if not encoded:
         raise RuntimeError("No stems were encoded — cannot continue.")
 
+    structure = None
+    if analyze:
+        stage("analyze", 0.80)
+        structure = analyze_structure_safe(stem_dir, duration)
+
     stage("encode_done", 0.85)
-    return encoded, title, duration
+    return encoded, title, duration, structure
+
+
+def analyze_structure_safe(stem_dir: Path, duration: float) -> dict | None:
+    """Run structure analysis; log a warning and return None on any failure."""
+    try:
+        from weblooper_stems.structure import analyze_structure
+
+        structure = analyze_structure(stem_dir, duration)
+        if structure:
+            print(
+                f"Structure: {structure.get('bpm')} BPM, "
+                f"{len(structure.get('bars') or [])} bars, "
+                f"{len(structure.get('sections') or [])} sections"
+            )
+        return structure
+    except Exception as exc:  # noqa: BLE001 — analysis is best-effort
+        print(f"  WARNING: structure analysis failed, continuing without it: {exc}")
+        return None

@@ -1,3 +1,3 @@
-"""weblooper-stems — local Demucs runner that pushes results to Google Drive."""
+"""weblooper-stems — local BS-RoFormer SW stem + structure runner that pushes results to Google Drive."""
 
-__version__ = "0.1.2"
+__version__ = "0.2.0"

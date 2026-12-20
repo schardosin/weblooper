@@ -35,6 +35,12 @@ export interface StemSessionMeta {
    * This is the main data structure for the lyrics + chords feature.
    */
   lyricTrack?: import('../lyrics/types').LyricTrack
+
+  /**
+   * Song structure (tempo, beats, bars, labelled sections) for this session.
+   * Optional and purely additive — sessions without it behave as before.
+   */
+  songStructure?: import('../structure/types').SongStructure
 }
 
 const STORAGE_KEY = 'weblooper_stem_sessions_v1'
@@ -413,6 +419,26 @@ export function updateStemSessionLyricTrack(
       list[idx] = { ...list[idx], lyricTrack }
     } else {
       delete list[idx].lyricTrack
+    }
+    writeMetaList(list)
+  }
+}
+
+/**
+ * Update or clear the song structure (tempo, bars, sections) for an existing
+ * stem session. Mirrors updateStemSessionLyricTrack.
+ */
+export function updateStemSessionStructure(
+  id: string,
+  songStructure: import('../structure/types').SongStructure | undefined
+): void {
+  const list = readMetaList()
+  const idx = list.findIndex(m => m.id === id)
+  if (idx >= 0) {
+    if (songStructure) {
+      list[idx] = { ...list[idx], songStructure }
+    } else {
+      delete list[idx].songStructure
     }
     writeMetaList(list)
   }

@@ -19,6 +19,8 @@
 import { getValidToken, isSignedIn } from './auth'
 import * as drive from './client'
 import type { StemSessionMeta } from '../stems/persistence'
+import type { SongStructure } from '../structure/types'
+import { isValidStructure } from '../structure/model'
 
 export interface CloudSession extends StemSessionMeta {
   /** Google Drive folder ID for this session */
@@ -633,6 +635,50 @@ export async function loadLyricTrackFromCloud(sessionId: string): Promise<import
 }
 
 /**
+ * Load a songStructure (tempo, bars, sections) from a cloud session folder.
+ * Colab / the CLI patch `songStructure` into the session's meta.json (which
+ * weblooper created, so it is readable under the drive.file scope).
+ * Returns null when missing or invalid.
+ */
+export async function loadSongStructureFromCloud(sessionId: string): Promise<SongStructure | null> {
+  if (!isSignedIn()) {
+    console.warn('[drive-sync] loadSongStructureFromCloud: not signed in')
+    return null
+  }
+  try {
+    const token = await getValidToken()
+
+    await fetchCloudSessions()
+
+    const session = manifestCache?.sessions.find(s => s.id === sessionId)
+    if (!session) {
+      console.warn('[drive-sync] loadSongStructureFromCloud: session not found in manifest', sessionId)
+      return null
+    }
+    if (!session.driveFolderId) {
+      console.warn('[drive-sync] loadSongStructureFromCloud: session has no driveFolderId', sessionId)
+      return null
+    }
+
+    const metaFiles = await drive.listFiles(token, `'${session.driveFolderId}' in parents and name = 'meta.json' and trashed = false`)
+    if (!metaFiles.length) return null
+    const metaTxt = await drive.downloadFileAsText(token, metaFiles[0].id)
+    const meta = JSON.parse(metaTxt)
+    if (isValidStructure(meta.songStructure)) {
+      console.log('[drive-sync] loadSongStructureFromCloud: found songStructure inside meta.json')
+      return meta.songStructure
+    }
+    if (meta.songStructure !== undefined) {
+      console.warn('[drive-sync] loadSongStructureFromCloud: invalid songStructure in meta.json')
+    }
+    return null
+  } catch (err) {
+    console.warn('[drive-sync] Failed to load songStructure from cloud', err)
+    return null
+  }
+}
+
+/**
  * Create (or overwrite) a ready-to-run Colab notebook inside the given session's
  * Drive folder, with SESSION_FOLDER_ID already filled in from the weblooper context.
  *
@@ -754,6 +800,7 @@ export async function updateCloudStemMeta(
       }
       if (updatedSession.stemMix) metaPayload.stemMix = updatedSession.stemMix
       if (updatedSession.lyricTrack) metaPayload.lyricTrack = updatedSession.lyricTrack
+      if (updatedSession.songStructure) metaPayload.songStructure = updatedSession.songStructure
       const metaJson = JSON.stringify(metaPayload, null, 2)
       const existingMeta = await drive.findFileByName(token, 'meta.json', session.driveFolderId)
       if (existingMeta?.id) {
@@ -1115,12 +1162,117 @@ export async function createStemColabNotebook(
   return fileId
 }
 
+/**
+ * Upload the Colab song analyzer notebook (tempo / bars / sections for an
+ * existing stem session) to the session folder, pre-configured with
+ * SESSION_FOLDER_ID and YOUTUBE_URL. Returns the Drive file ID.
+ */
+export async function createSongAnalysisColabNotebook(
+  sessionId: string,
+  driveFolderId: string,
+  youtubeVideoId?: string,
+): Promise<string> {
+  if (!isSignedIn()) {
+    throw new Error('Please sign in to Google Drive first.')
+  }
+
+  const token = await getValidToken()
+
+  const res = await fetch(`${import.meta.env.BASE_URL}notebooks/colab_song_analyzer.ipynb?v=${Date.now()}`)
+  if (!res.ok) {
+    throw new Error(`Failed to load song analyzer notebook template (status ${res.status}).`)
+  }
+  const raw = await res.text()
+  const nb = JSON.parse(raw) as any
+
+  // Patch the configuration cell (SESSION_FOLDER_ID and YOUTUBE_URL)
+  const youtubeUrl = youtubeVideoId ? `https://www.youtube.com/watch?v=${youtubeVideoId}` : ''
+  let configCell = (nb.cells || []).find((c: any) =>
+    Array.isArray(c.source) &&
+    c.source.some((l: string) => l.includes('__WEBLOOPER_SESSION_FOLDER_ID__') || l.includes('__WEBLOOPER_YOUTUBE_URL__'))
+  )
+  if (!configCell) {
+    configCell = nb.cells && nb.cells[4]
+  }
+  if (configCell && Array.isArray(configCell.source)) {
+    configCell.source = configCell.source.map((line: string) => {
+      if (line.includes('__WEBLOOPER_SESSION_FOLDER_ID__') || (line.includes('SESSION_FOLDER_ID') && line.includes('='))) {
+        return `SESSION_FOLDER_ID = "${driveFolderId}"   # pre-filled by weblooper\n`
+      }
+      if (line.includes('__WEBLOOPER_YOUTUBE_URL__') || (line.includes('YOUTUBE_URL') && line.includes('='))) {
+        return `YOUTUBE_URL = "${youtubeUrl}"   # pre-filled by weblooper\n`
+      }
+      return line
+    })
+  }
+
+  if (!nb.metadata) nb.metadata = {}
+  if (!nb.metadata.colab) nb.metadata.colab = {}
+  nb.metadata.colab.provenance = nb.metadata.colab.provenance || []
+  nb.metadata.name = `weblooper-song-analyzer-${sessionId.slice(0, 8)}`
+
+  const notebookJson = JSON.stringify(nb)
+  const fileName = 'weblooper-song-analyzer.ipynb'
+  const mimeType = 'application/vnd.google.colaboratory'
+
+  // Idempotent: reuse existing file
+  const existing = await drive.findFileByName(token, fileName, driveFolderId)
+  if (existing?.id) {
+    await drive.updateFile(token, existing.id, notebookJson, 'application/json')
+    console.log('[drive-sync] Refreshed song analyzer Colab notebook:', existing.id)
+    return existing.id
+  }
+
+  const fileId = await drive.uploadFile(token, fileName, notebookJson, mimeType, driveFolderId)
+  console.log('[drive-sync] Created song analyzer Colab notebook:', fileId)
+  return fileId
+}
+
+export type SongStructureStatus =
+  | { status: 'ready'; songStructure: SongStructure; processedAt: string }
+  | { status: 'pending' }
+
+/**
+ * Poll a session folder's meta.json for a songStructure written by the Colab
+ * song analyzer. Ready once `songStructureProcessedAt >= startedAfter` and the
+ * structure passes `isValidStructure`; otherwise pending (including errors).
+ */
+export async function checkSongStructureStatus(
+  driveFolderId: string,
+  startedAfter: number | string,
+): Promise<SongStructureStatus> {
+  const pending: SongStructureStatus = { status: 'pending' }
+  if (!isSignedIn()) return pending
+
+  try {
+    const token = await getValidToken()
+    const metaFiles = await drive.listFiles(token, `'${driveFolderId}' in parents and name = 'meta.json' and trashed = false`)
+    if (!metaFiles.length) return pending
+
+    const meta = JSON.parse(await drive.downloadFileAsText(token, metaFiles[0].id))
+    const processedAt = meta.songStructureProcessedAt
+    if (typeof processedAt !== 'string') return pending
+
+    const processedMs = new Date(processedAt).getTime()
+    const startedMs = typeof startedAfter === 'number' ? startedAfter : new Date(startedAfter).getTime()
+    if (!Number.isFinite(processedMs) || (Number.isFinite(startedMs) && processedMs < startedMs)) return pending
+
+    if (!isValidStructure(meta.songStructure)) return pending
+    return { status: 'ready', songStructure: meta.songStructure, processedAt }
+  } catch (err) {
+    console.debug('[drive-sync] checkSongStructureStatus error:', err)
+    return pending
+  }
+}
+
 export interface ExternalStemStatusReady {
   stemNames: string[]
   duration: number
   model: string
   processedAt: string
   source?: string
+  /** Song structure patched into meta.json by Colab / CLI, when present and valid. */
+  songStructure?: SongStructure
 }
 
 export interface ExternalStemStatusProgress {
@@ -1163,6 +1315,7 @@ export async function checkExternalStemStatus(
       model: meta.model || 'unknown',
       processedAt: meta.processedAt,
       source: meta.source,
+      ...(isValidStructure(meta.songStructure) ? { songStructure: meta.songStructure } : {}),
     }
   } catch (err) {
     console.debug('[drive-sync] checkExternalStemStatus error:', err)

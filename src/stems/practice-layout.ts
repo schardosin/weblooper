@@ -47,6 +47,12 @@ export function mountStemPracticeLayout(area: HTMLElement): () => void {
   const save = get('stem-save-preset-btn')
   save.before(loopActions)
   loopActions.append(fullTrack, save)
+  const saveSections = area.querySelector<HTMLElement>('#stem-save-sections-btn')
+  if (saveSections) loopActions.append(saveSections)
+  // Song Map (sections, bars, tempo) sits above the timeline at full width.
+  const songMap = document.createElement('div')
+  songMap.id = 'stem-songmap'
+  songMap.className = 'stem-practice-songmap'
   const fineSpeed = speed.querySelector<HTMLElement>('#stem-speed-real')!.parentElement!
   fineSpeed.classList.add('stem-practice-fine-speed')
   const oldSpeedValue = speed.querySelector<HTMLElement>('#stem-speed-real')!
@@ -103,9 +109,12 @@ export function mountStemPracticeLayout(area: HTMLElement): () => void {
     <footer class="stem-practice-transport" aria-label="Playback controls"></footer>
   `
   shell.prepend(header)
-  shell.querySelector('#stem-page-player')!.append(timelineGroup, controlsRow, loopsPanel)
+  shell.querySelector('#stem-page-player')!.append(songMap, timelineGroup, controlsRow, loopsPanel)
   shell.querySelector('#stem-page-mixer')!.append(mixer)
   shell.querySelector('#stem-page-lyrics')!.append(lyrics)
+  const barCounter = document.createElement('div')
+  barCounter.id = 'stem-bar-counter'
+  time.append(barCounter)
   shell.querySelector('footer')!.append(time, play)
   area.replaceChildren(shell)
   area.className = 'stem-practice-viewport'

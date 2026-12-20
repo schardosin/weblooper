@@ -2,7 +2,18 @@ export * from './types'
 export { StemPlayer } from './stem-player'
 export type { StemTrack, StemState, StemPlayerEvent } from './stem-player'
 export { createStemMixerUI } from './mixer-ui'
-export { createBestStemEngine, hasMinimumBrowserCapabilities } from './engine'
+export {
+  createBestStemEngine,
+  createFallbackStemEngine,
+  hasMinimumBrowserCapabilities,
+  engineModelId,
+  resetStemEngineForTests,
+  RoformerEngine,
+  DemucsRsEngine,
+  BROWSER_MODEL_ROFORMER,
+  BROWSER_MODEL_DEMUCS,
+} from './engine'
+export { separateWithRoformer, isRoformerSupported, getRoformerModelLabel } from './roformer-adapter'
 export { separateWithDemucsRs, isDemucsRsSupported, getDemucsRsModelLabel, getDemucsRsModelUrl } from './demucs-rs-adapter'
 export type { DemucsRsModel } from './demucs-rs-adapter'
 
@@ -17,6 +28,7 @@ export {
   updateStemSessionPresets,
   updateStemSessionMix,
   updateStemSessionLyricTrack,
+  updateStemSessionStructure,
   type StemSessionMeta,
 } from './persistence'
 
@@ -36,5 +48,4 @@ export {
   type HostOs,
 } from './local-cli'
 
-// Note: demucs-web 4-stem adapter has been fully removed per user request.
-// 6-stem via demucs-rs (guitar + piano) is now the exclusive path.
+// Browser separation: BS-RoFormer SW (WebGPU) with demucs-rs htdemucs_6s as fallback.

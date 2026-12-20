@@ -1046,7 +1046,7 @@ class WebLooper {
             alert(
               'Direct YouTube audio extraction failed (YouTube often blocks this).\n\n' +
               'Recommended reliable method:\n\n' +
-              '1. Use "On this computer" (uvx) — clean download + native Demucs, or\n' +
+              '1. Use "On this computer" (uvx) — clean download + BS-RoFormer SW, or\n' +
               '2. Download with yt-dlp then "Load local audio file (for stems)".'
             )
           } else {
@@ -2330,11 +2330,11 @@ class WebLooper {
           <div id="stem-choice-buttons" class="space-y-3">
             <button id="stem-choice-local" class="w-full text-left px-4 py-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/5 hover:border-emerald-500/60 hover:bg-emerald-500/10 transition-colors">
               <div class="text-sm font-medium text-white flex items-center gap-2">On this computer <span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 uppercase tracking-wide">Recommended</span></div>
-              <div class="text-xs text-zinc-400 mt-0.5">Copy one Terminal command (<code class="text-zinc-300">uvx</code>). Clean YouTube download + native Demucs on your CPU/GPU. Requires Google sign-in.</div>
+              <div class="text-xs text-zinc-400 mt-0.5">Copy one Terminal command (<code class="text-zinc-300">uvx</code>). Clean YouTube download + BS-RoFormer SW on your CPU/GPU. Requires Google sign-in.</div>
             </button>
             <button id="stem-choice-colab" class="w-full text-left px-4 py-3 rounded-2xl border border-blue-500/30 bg-blue-500/5 hover:border-blue-500/50 hover:bg-blue-500/10 transition-colors">
               <div class="text-sm font-medium text-white">In Google Colab (free GPU)</div>
-              <div class="text-xs text-zinc-400 mt-0.5">Opens a notebook on a free T4 GPU. ~2-4 min. No local install. Requires Google sign-in.</div>
+              <div class="text-xs text-zinc-400 mt-0.5">Opens a notebook on a free T4 GPU (BS-RoFormer SW + song map). ~4-8 min. No local install. Requires Google sign-in.</div>
             </button>
             <button id="stem-choice-browser" class="w-full text-left px-4 py-3 rounded-2xl border border-white/10 hover:border-white/25 hover:bg-white/5 transition-colors">
               <div class="text-sm font-medium text-white">In Browser (WebGPU)</div>
@@ -2428,6 +2428,7 @@ class WebLooper {
       title: ytTitle,
       accessToken,
       tokenExpiresAt,
+      model: 'bs_roformer_sw',
     })
 
     const hostOs = detectHostOs()
@@ -2447,7 +2448,7 @@ class WebLooper {
         <div class="text-lg font-semibold text-emerald-400 mb-1">Run on this computer</div>
         <div class="text-[11px] text-zinc-500 mb-3">Detected: <span class="text-zinc-300">${uiCopy.osLabel}</span> · only host tool needed: <code class="text-emerald-400">uv</code></div>
         <div class="text-sm text-zinc-400 mb-4">
-          Copy one command into ${uiCopy.runShell}. It downloads the audio, separates 6 stems with native Demucs, and uploads to your Drive.
+          Copy one command into ${uiCopy.runShell}. It downloads the audio, separates 6 stems with BS-RoFormer SW, and uploads to your Drive.
           Leave this tab open — results load automatically.
         </div>
 
@@ -2570,8 +2571,9 @@ class WebLooper {
         this.els.playerSection.classList.add('hidden')
         this.els.loaderSection.classList.add('hidden')
 
-        const modelLabel = result.model || 'local-htdemucs_6s'
-        const { saveStemSession } = await import('./stems')
+        const modelLabel = result.model || 'local-bs_roformer_sw'
+        const songStructure = result.songStructure
+        const { saveStemSession, updateStemSessionStructure } = await import('./stems')
         await saveStemSession(
           {
             youtubeVideoId: videoId,
@@ -2585,9 +2587,14 @@ class WebLooper {
           sessionId,
         )
 
+        if (songStructure) updateStemSessionStructure(sessionId, songStructure)
+
         try {
           const { updateCloudStemMeta } = await import('./drive')
-          await updateCloudStemMeta(sessionId, { stemNames: stems.map(s => s.name) })
+          await updateCloudStemMeta(sessionId, {
+            stemNames: stems.map(s => s.name),
+            ...(songStructure ? { songStructure } : {}),
+          })
         } catch {}
 
         this.enterStemPracticeWithRealStems(
@@ -2602,6 +2609,7 @@ class WebLooper {
             createdAt: Date.now(),
             youtubeVideoId: videoId,
             youtubeVideoTitle: ytTitle,
+            ...(songStructure ? { songStructure } : {}),
           },
         )
       } catch (err) {
@@ -2742,7 +2750,8 @@ class WebLooper {
 
         // Save to OPFS + enter stem player (reuse existing infra)
         // Preserve the original colab session ID so it matches the manifest entry
-        const { saveStemSession } = await import('./stems')
+        const songStructure = result.songStructure
+        const { saveStemSession, updateStemSessionStructure } = await import('./stems')
         await saveStemSession(
           {
             youtubeVideoId: videoId,
@@ -2750,16 +2759,21 @@ class WebLooper {
             fileName: `YouTube — ${ytTitle}`,
             duration: videoDuration || stems[0].buffer.duration,
             stemNames: stems.map(s => s.name),
-            model: 'colab-htdemucs_6s',
+            model: 'colab-bs_roformer_sw',
           },
           stems,
           sessionId,  // preserve the colab session ID
         )
 
         // Update the manifest entry with stemNames (it was already added in createStemColabSession)
+        if (songStructure) updateStemSessionStructure(sessionId, songStructure)
+
         try {
           const { updateCloudStemMeta } = await import('./drive')
-          await updateCloudStemMeta(sessionId, { stemNames: stems.map(s => s.name) })
+          await updateCloudStemMeta(sessionId, {
+            stemNames: stems.map(s => s.name),
+            ...(songStructure ? { songStructure } : {}),
+          })
         } catch {}
 
         // Enter stem player
@@ -2771,10 +2785,11 @@ class WebLooper {
             fileName: `YouTube — ${ytTitle}`,
             duration: videoDuration || stems[0].buffer.duration,
             stemNames: stems.map(s => s.name),
-            model: 'colab-htdemucs_6s',
+            model: 'colab-bs_roformer_sw',
             createdAt: Date.now(),
             youtubeVideoId: videoId,
             youtubeVideoTitle: ytTitle,
+            ...(songStructure ? { songStructure } : {}),
           },
         )
 
@@ -3122,7 +3137,7 @@ class WebLooper {
         }, stepMs)
       }
 
-      const stemResult = await engine.separate(result.decoded.buffer, {
+      const { result: stemResult, modelId: ytModelId } = await this.separateWithEngineFallback(engine, result.decoded.buffer, statusEl, {
         signal: abortController.signal,
         onProgress: (progress: number, stage: string) => {
           if (cancelled) return
@@ -3175,7 +3190,7 @@ class WebLooper {
             fileName: `YouTube — ${ytTitle}`,
             duration: result.decoded.duration,
             stemNames: stemResult.stems.map(s => s.name),
-            model: 'demucs-rs htdemucs_6s',
+            model: ytModelId,
           },
           tracksForPlayer
         )
@@ -3190,7 +3205,7 @@ class WebLooper {
             fileName: `YouTube — ${ytTitle}`,
             duration: result.decoded.duration,
             stemNames: stemResult.stems.map(s => s.name),
-            model: 'demucs-rs htdemucs_6s',
+            model: ytModelId,
             createdAt: Date.now(),
           },
           tracksForPlayer,
@@ -3229,7 +3244,7 @@ class WebLooper {
           fileName: `YouTube — ${ytTitle}`,
           duration: result.decoded.duration,
           stemNames: stemResult.stems.map(s => s.name),
-          model: 'demucs-rs htdemucs_6s',
+          model: ytModelId,
           createdAt: Date.now(),
         } : undefined,
       )
@@ -3279,6 +3294,31 @@ class WebLooper {
   // @ts-ignore - Retained for documentation purposes; the reload-based isolation is eliminated.
   private async ensureCrossOriginIsolation(): Promise<void> {
     return
+  }
+
+  /**
+   * Run a stem engine; if BS-RoFormer fails (not a cancel), retry once with the
+   * lighter htdemucs_6s engine. Returns the result plus the session model id.
+   */
+  private async separateWithEngineFallback(
+    engine: import('./stems/types').StemEngine,
+    buffer: AudioBuffer,
+    statusEl: HTMLElement | null,
+    options: { signal?: AbortSignal; onProgress?: (progress: number, stage: string) => void },
+  ) {
+    const { engineModelId, createFallbackStemEngine, BROWSER_MODEL_ROFORMER } = await import('./stems')
+    try {
+      const result = await engine.separate(buffer, options)
+      return { result, modelId: engineModelId(engine) }
+    } catch (err: any) {
+      if (options.signal?.aborted || err?.name === 'AbortError' || engineModelId(engine) !== BROWSER_MODEL_ROFORMER) throw err
+      console.warn('[stems] BS-RoFormer SW failed; retrying with htdemucs_6s', err)
+      const fallback = await createFallbackStemEngine()
+      if (!fallback) throw err
+      if (statusEl) statusEl.textContent = 'Retrying with the lighter model…'
+      const result = await fallback.separate(buffer, options)
+      return { result, modelId: engineModelId(fallback) }
+    }
   }
 
   private async performStemSeparation(
@@ -3331,16 +3371,16 @@ class WebLooper {
           <div class="h-2 bg-zinc-800 rounded-full overflow-hidden mb-3">
             <div id="sep-progress-bar" class="h-2 bg-emerald-500 w-0 transition-all"></div>
           </div>
-          <div id="sep-status" class="text-sm text-zinc-400">Preparing 6-stem separation (guitar + piano) — demucs-rs only</div>
+          <div id="sep-status" class="text-sm text-zinc-400">Preparing 6-stem separation (guitar + piano) — ${engine.getName()}</div>
         </div>
 
         <div class="mt-6 text-sm">
-          <div class="text-emerald-400 font-medium mb-1">Target stems (htdemucs_6s via demucs-rs):</div>
+          <div class="text-emerald-400 font-medium mb-1">Target stems (${engine.getName()}):</div>
           <div class="text-zinc-400">Drums • Bass • Guitar • Piano • Vocals • Other</div>
         </div>
 
         <div class="mt-6 text-xs text-zinc-500">
-          First run downloads ~84 MB model. Everything runs locally in your browser.
+          ${engine.getName().startsWith('BS-RoFormer') ? 'First run downloads the ~336 MB BS-RoFormer SW model (cached afterwards).' : 'First run downloads ~84 MB model.'} Everything runs locally in your browser. If the best model fails, it retries with the lighter htdemucs_6s model.
         </div>
 
         <button id="cancel-sep" class="mt-6 text-sm text-zinc-400 hover:text-zinc-200">Cancel</button>
@@ -3449,7 +3489,7 @@ class WebLooper {
           }, stepMs)
         }
 
-        const result = await engine.separate(decoded.buffer, {
+        const { result, modelId: localModelId } = await this.separateWithEngineFallback(engine, decoded.buffer, statusEl, {
           signal: abortController.signal,
           onProgress: (progress: number, stage: string) => {
             updateProgress(progress, stage, true)
@@ -3496,7 +3536,7 @@ class WebLooper {
               fileName: decoded.fileName,
               duration: decoded.duration,
               stemNames: result.stems.map(s => s.name),
-              model: 'demucs-rs htdemucs_6s',
+              model: localModelId,
             },
             tracksForPlayer
           )
@@ -3510,7 +3550,7 @@ class WebLooper {
               fileName: decoded.fileName,
               duration: decoded.duration,
               stemNames: result.stems.map(s => s.name),
-              model: 'demucs-rs htdemucs_6s',
+              model: localModelId,
               createdAt: Date.now(),
             },
             tracksForPlayer,
@@ -3541,7 +3581,7 @@ class WebLooper {
           fileName: decoded.fileName,
           duration: decoded.duration,
           stemNames: result.stems.map(s => s.name),
-          model: 'demucs-rs htdemucs_6s',
+          model: localModelId,
           createdAt: Date.now(),
         } : undefined)
       } catch (err: any) {
@@ -3880,6 +3920,9 @@ class WebLooper {
               <button id="stem-save-preset-btn" class="text-[11px] px-3 py-1 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-medium flex items-center gap-1 transition">
                 <span>+</span><span>Save current</span>
               </button>
+              <button id="stem-save-sections-btn" style="display:none" class="text-[11px] px-3 py-1 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-medium flex items-center gap-1 transition" title="Save one loop per song section">
+                <span>+</span><span>Save sections</span>
+              </button>
             </div>
             <div id="stem-presets-list" class="space-y-1.5 max-h-[168px] overflow-auto pr-1 text-sm"></div>
             <div id="stem-no-presets-hint" class="text-center text-xs text-zinc-500 py-2 italic hidden">No saved sections yet.<br>Save loops for fast switching.</div>
@@ -3909,6 +3952,30 @@ class WebLooper {
     const presetsListEl = document.getElementById('stem-presets-list')!
     const noPresetsHint = document.getElementById('stem-no-presets-hint')!
     const savePresetBtn = document.getElementById('stem-save-preset-btn')!
+    const saveSectionsBtn = document.getElementById('stem-save-sections-btn') as HTMLButtonElement
+    const barCounterEl = document.getElementById('stem-bar-counter')
+
+    // ---------- Song structure (tempo, bars, sections) ----------
+    const { mountSongMap } = await import('./structure/song-map')
+    const structureModel = await import('./structure/model')
+    let structure: import('./structure/types').SongStructure | undefined =
+      sessionMeta?.songStructure && structureModel.isValidStructure(sessionMeta.songStructure) ? sessionMeta.songStructure : undefined
+    let songMap: import('./structure/song-map').SongMapHandle | null = null
+    const snapMode = (): import('./structure/types').SnapMode =>
+      structure?.bars.length && songMap ? songMap.getSnap() : 'off'
+    const snapT = (t: number) => (structure ? structureModel.snapTime(t, structure, snapMode()) : t)
+    const nudgeT = (t: number, dir: 1 | -1) => {
+      const mode = snapMode()
+      if (!structure || mode === 'off') return t + dir * 0.5
+      return structureModel.nudgeByUnit(t, structure, mode, dir)
+    }
+    const barRangeText = (start: number, end: number) => {
+      if (!structure?.bars.length) return ''
+      const a = structureModel.barAt(start + 0.01, structure)
+      const b = structureModel.barAt(Math.max(start, end - 0.01), structure)
+      if (!a || !b) return ''
+      return `bars ${Math.max(1, a.bar)}–${Math.max(1, b.bar)}`
+    }
 
     // Pitch elements (hoisted early to avoid TDZ when updatePitchUI is called in initial state)
     const pitchLabel = document.getElementById('stem-pitch-real') as HTMLInputElement
@@ -3970,6 +4037,7 @@ class WebLooper {
       stemPlayer.setIsLooping(isLooping)
       updateLoopUI()
       persistStemState()
+      songMap?.setLoop()
     }
 
     // ---------- Presets ----------
@@ -3990,7 +4058,7 @@ class WebLooper {
         el.innerHTML = `
           <div class="flex-1 min-w-0">
             <div class="preset-name">${preset.name}</div>
-            <div class="preset-time">${formatTime(preset.start)} — ${formatTime(preset.end)}</div>
+            <div class="preset-time">${formatTime(preset.start)} — ${formatTime(preset.end)}${(() => { const b = barRangeText(preset.start, preset.end); return b && !preset.name.includes(b) ? ` · ${b}` : '' })()}</div>
           </div>
           <div class="preset-actions">
             <button data-action="load" class="px-2 py-1 text-emerald-400 hover:text-emerald-300" title="Load this loop">→</button>
@@ -4053,6 +4121,30 @@ class WebLooper {
       presets.unshift(newPreset)
       presetSelectionCleared = false
       renderStemPresets()
+      persistPresets()
+    }
+
+    /** One saved loop per song section (skips ranges that already exist). */
+    function saveSectionPresets() {
+      if (!structure?.sections.length) return
+      const added: LoopPreset[] = []
+      for (const sec of structure.sections) {
+        const exists = presets.some(p => Math.abs(p.start - sec.start) < 0.2 && Math.abs(p.end - sec.end) < 0.2)
+        if (exists) continue
+        added.push({
+          id: generateId(),
+          name: `${structureModel.sectionDisplayName(sec, false, structure.sections)} · bars ${sec.startBar}–${sec.endBar}`,
+          start: sec.start,
+          end: sec.end,
+        })
+      }
+      if (!added.length) return
+      presets = [...presets, ...added]
+      renderStemPresets()
+      persistPresets()
+    }
+
+    function persistPresets() {
       persistStemState()
 
       // Also persist to central StemSessionMeta so presets travel with cloud sync
@@ -4099,7 +4191,7 @@ class WebLooper {
       const rect = timeline.getBoundingClientRect()
       let pct = (ev.clientX - rect.left) / rect.width
       pct = Math.max(0, Math.min(1, pct))
-      const seconds = pct * decoded.duration
+      const seconds = snapT(pct * decoded.duration)
 
       if (dragging === 'start') {
         const newStart = Math.min(seconds, loopEnd - 0.2)
@@ -4156,17 +4248,17 @@ class WebLooper {
 
     setStartBtn.addEventListener('click', () => {
       const cur = (window as any).__currentStemTime || loopStart
-      loopStart = Math.max(0, Math.min(cur, loopEnd - 0.2))
+      loopStart = Math.max(0, Math.min(snapT(cur), loopEnd - 0.2))
       applyLoopToPlayer()
     })
 
     setEndBtn.addEventListener('click', () => {
       const cur = (window as any).__currentStemTime || loopEnd
-      loopEnd = Math.min(decoded.duration, Math.max(cur, loopStart + 0.2))
+      loopEnd = Math.min(decoded.duration, Math.max(snapT(cur), loopStart + 0.2))
       applyLoopToPlayer()
     })
 
-    fullTrackBtn.addEventListener('click', () => {
+    function clearLoop() {
       presetSelectionCleared = true
       loopStart = 0
       loopEnd = decoded.duration
@@ -4174,40 +4266,255 @@ class WebLooper {
       applyLoopToPlayer()
       renderStemPresets()
       stemPlayer.seek(0)
-    })
+    }
+    fullTrackBtn.addEventListener('click', () => clearLoop())
 
-    // Nudge buttons
+    // Nudge buttons (±0.5 s, or ±1 bar/beat when Snap is on)
     document.getElementById('stem-nudge-start-minus')!.addEventListener('click', () => {
-      loopStart = Math.max(0, loopStart - 0.5)
+      loopStart = Math.max(0, nudgeT(loopStart, -1))
       applyLoopToPlayer()
     })
     document.getElementById('stem-nudge-start-plus')!.addEventListener('click', () => {
-      loopStart = Math.min(loopEnd - 0.2, loopStart + 0.5)
+      loopStart = Math.min(loopEnd - 0.2, nudgeT(loopStart, 1))
       applyLoopToPlayer()
     })
     document.getElementById('stem-nudge-end-minus')!.addEventListener('click', () => {
-      loopEnd = Math.max(loopStart + 0.2, loopEnd - 0.5)
+      loopEnd = Math.max(loopStart + 0.2, nudgeT(loopEnd, -1))
       applyLoopToPlayer()
     })
     document.getElementById('stem-nudge-end-plus')!.addEventListener('click', () => {
-      loopEnd = Math.min(decoded.duration, loopEnd + 0.5)
+      loopEnd = Math.min(decoded.duration, nudgeT(loopEnd, 1))
       applyLoopToPlayer()
     })
 
     // Time inputs (manual entry)
     startInput.addEventListener('change', () => {
       const val = parseTime(startInput.value)
-      loopStart = clamp(val, 0, loopEnd - 0.1)
+      loopStart = clamp(snapT(val), 0, loopEnd - 0.1)
       applyLoopToPlayer()
     })
     endInput.addEventListener('change', () => {
       const val = parseTime(endInput.value)
-      loopEnd = clamp(val, loopStart + 0.1, decoded.duration)
+      loopEnd = clamp(snapT(val), loopStart + 0.1, decoded.duration)
       applyLoopToPlayer()
     })
 
     // Save preset
     savePresetBtn.addEventListener('click', () => saveStemPreset())
+    saveSectionsBtn?.addEventListener('click', () => saveSectionPresets())
+
+    // ---------- Song Map ----------
+    // Analyze / Quick beats handlers are wired by the analysis actions below.
+    const songMapActions: { analyze?: () => void; quickBeats?: () => void } = {}
+    let lastFailedAction = (): 'analyze' | 'quickBeats' => 'quickBeats'
+    let songMapSignedIn = false
+    import('./drive').then(({ isSignedIn }) => {
+      songMapSignedIn = isSignedIn()
+      songMap?.update()
+    }).catch(() => {})
+    function updateNudgeLabels() {
+      const mode = snapMode()
+      const unit = mode === 'bar' ? 'bar' : mode === 'beat' ? 'beat' : ''
+      const set = (id: string, text: string, title: string) => {
+        const el = document.getElementById(id)
+        if (el) { el.textContent = text; el.title = title }
+      }
+      set('stem-nudge-start-minus', unit ? `−1 ${unit}` : '-0.5', unit ? `Move start back one ${unit}` : 'Move start back 0.5 s')
+      set('stem-nudge-start-plus', unit ? `+1 ${unit}` : '+0.5', unit ? `Move start forward one ${unit}` : 'Move start forward 0.5 s')
+      set('stem-nudge-end-minus', unit ? `−1 ${unit}` : '-0.5', unit ? `Move end back one ${unit}` : 'Move end back 0.5 s')
+      set('stem-nudge-end-plus', unit ? `+1 ${unit}` : '+0.5', unit ? `Move end forward one ${unit}` : 'Move end forward 0.5 s')
+      if (saveSectionsBtn) saveSectionsBtn.style.display = structure?.sections.length ? '' : 'none'
+    }
+    function selectLoopRange(start: number, end: number) {
+      const wasPlaying = stemPlayer.isCurrentlyPlaying()
+      presetSelectionCleared = false
+      loopStart = clamp(start, 0, decoded.duration)
+      loopEnd = clamp(Math.max(end, loopStart + 0.2), 0, decoded.duration)
+      isLooping = true
+      applyLoopToPlayer()
+      stemPlayer.seek(loopStart)
+      if (wasPlaying && !stemPlayer.isCurrentlyPlaying()) stemPlayer.play()
+      renderStemPresets()
+    }
+    const songMapEl = document.getElementById('stem-songmap')
+    if (songMapEl) {
+      songMap = mountSongMap({
+        container: songMapEl,
+        ruler: timeline,
+        duration: decoded.duration,
+        getStructure: () => structure,
+        getLoop: () => ({ start: loopStart, end: loopEnd, isLooping }),
+        onSelectRange: (start, end) => selectLoopRange(start, end),
+        onClear: () => clearLoop(),
+        onSnapChange: () => updateNudgeLabels(),
+        canAnalyze: () => songMapSignedIn,
+        onAnalyze: () => songMapActions.analyze?.(),
+        onQuickBeats: () => songMapActions.quickBeats?.(),
+        onRetry: () => songMapActions[lastFailedAction()]?.(),
+      })
+      songMap.setRate(currentRate)
+    }
+    updateNudgeLabels()
+
+    // ---------- Song analysis actions ----------
+    /** Apply a new structure; Beat This! previews never replace a full analysis. */
+    async function applyStructure(next: import('./structure/types').SongStructure, opts: { upload: boolean }) {
+      if (next.source === 'beat-this' && structure && structure.source !== 'beat-this') return
+      structure = next
+      if (sessionMeta) sessionMeta.songStructure = next
+      if (sessionMeta?.id) {
+        const { updateStemSessionStructure } = await import('./stems')
+        updateStemSessionStructure(sessionMeta.id, next)
+        if (opts.upload) {
+          import('./drive').then(({ isSignedIn, isSessionInCloud, updateCloudStemMeta }) => {
+            if (isSignedIn() && isSessionInCloud(sessionMeta.id)) {
+              updateCloudStemMeta(sessionMeta.id, { songStructure: next }).catch(() => {})
+            }
+          }).catch(() => {})
+        }
+      }
+      songMap?.setState(next.sections.length ? 'ready' : 'beats-only')
+      songMap?.update()
+      updateNudgeLabels()
+      renderStemPresets()
+    }
+
+    let quickBeatsRunning = false
+    let lastFailed: 'analyze' | 'quickBeats' = 'quickBeats'
+    lastFailedAction = () => lastFailed
+    songMapActions.quickBeats = async () => {
+      if (quickBeatsRunning || !songMap) return
+      quickBeatsRunning = true
+      songMap.setState('analyzing', 'Finding beats and bars…')
+      try {
+        const { analyzeBeatsInBrowser, mixBuffers } = await import('./structure/beat-preview')
+        const mixed = mixBuffers(realStems.map(s => s.buffer))
+        const result = await analyzeBeatsInBrowser(mixed, (message, fraction) => {
+          songMap?.setState('analyzing', fraction != null ? `${message} ${Math.round(fraction * 100)}%` : message)
+        })
+        // Upload the preview only when the cloud has no structure yet.
+        let cloudHas = false
+        try {
+          const { isSignedIn, isSessionInCloud } = await import('./drive')
+          if (sessionMeta?.id && isSignedIn() && isSessionInCloud(sessionMeta.id)) {
+            const { loadSongStructureFromCloud } = await import('./drive/sync')
+            cloudHas = !!(await loadSongStructureFromCloud(sessionMeta.id))
+          }
+        } catch {}
+        await applyStructure(result, { upload: !cloudHas })
+      } catch (e: any) {
+        console.warn('[song-map] Quick beats failed:', e)
+        songMap?.setState('error', `Beat detection failed: ${e?.message || e}`)
+        lastFailed = 'quickBeats'
+      } finally {
+        quickBeatsRunning = false
+      }
+    }
+
+    let analysisPolling: ReturnType<typeof setInterval> | null = null
+    const stopAnalysisPolling = () => { if (analysisPolling) { clearInterval(analysisPolling); analysisPolling = null } }
+    songMapActions.analyze = async () => {
+      if (!songMap || !sessionMeta?.id) return
+      const prevState = songMap.getState()
+      try {
+        const { isSignedIn, signIn } = await import('./drive')
+        if (!isSignedIn()) {
+          await signIn()
+          if (!isSignedIn()) return
+        }
+        songMapSignedIn = true
+        songMap.setState('analyzing', 'Preparing Colab notebook…')
+        const { fetchCloudSessions, createSongAnalysisColabNotebook, checkSongStructureStatus } = await import('./drive/sync')
+        const findFolder = async () => (await fetchCloudSessions()).find((s: any) => s.id === sessionMeta.id)?.driveFolderId as string | undefined
+        let folderId = await findFolder()
+        if (!folderId) {
+          songMap.setState('analyzing', 'Uploading stems to Drive…')
+          const { uploadStemSession } = await import('./drive')
+          await uploadStemSession(sessionMeta, realStems)
+          folderId = await findFolder()
+        }
+        if (!folderId) throw new Error('This session is not in Google Drive yet.')
+        const fileId = await createSongAnalysisColabNotebook(sessionMeta.id, folderId, sessionMeta.youtubeVideoId)
+        const colabUrl = `https://colab.research.google.com/drive/${fileId}`
+        const startedAt = new Date().toISOString()
+        songMap.setState('analyzing', 'Waiting for Colab analysis (auto-loads when ready)…')
+
+        const { buildLocalCliJob, formatUvxCommand } = await import('./stems/local-cli')
+        let cliCommand = ''
+        try {
+          const { getValidToken, getTokenExpiry } = await import('./drive')
+          cliCommand = formatUvxCommand(buildLocalCliJob({
+            folderId, sessionId: sessionMeta.id, youtubeVideoId: sessionMeta.youtubeVideoId || '',
+            title: sessionMeta.youtubeVideoTitle || sessionMeta.fileName || 'Song', accessToken: await getValidToken(),
+            tokenExpiresAt: getTokenExpiry() || Date.now() + 50 * 60_000, model: 'bs_roformer_sw',
+          }), undefined, 'analyze')
+        } catch {}
+
+        stopAnalysisPolling()
+        const deadline = Date.now() + 15 * 60_000
+        analysisPolling = setInterval(async () => {
+          if (Date.now() > deadline) {
+            stopAnalysisPolling()
+            songMap?.setState('error', 'Analysis timed out. Run the notebook, then retry.')
+            return
+          }
+          try {
+            const res = await checkSongStructureStatus(folderId!, startedAt)
+            if (res.status === 'ready') {
+              stopAnalysisPolling()
+              document.querySelector('[data-song-analysis-modal]')?.remove()
+              await applyStructure(res.songStructure, { upload: true })
+            }
+          } catch (e) { console.debug('[song-map] poll error', e) }
+        }, 15_000)
+
+        const overlay = createDialogOverlay()
+        overlay.setAttribute('data-song-analysis-modal', 'true')
+        overlay.innerHTML = `
+          <div class="bg-zinc-900 border border-white/10 rounded-3xl p-6 max-w-lg w-full">
+            <div class="text-lg font-semibold text-blue-400 mb-3">Song analysis notebook ready</div>
+            <div class="text-sm text-zinc-300 space-y-2">
+              <div>A ready-to-run notebook is in your Drive session folder. In Colab: Runtime &rarr; GPU (T4) &rarr; Run all. It finds tempo, bars and sections (intro, verse, chorus, solo…).</div>
+              <div class="flex items-center gap-2 mt-2 text-xs text-emerald-400">
+                <div class="w-2 h-2 bg-emerald-400 rounded-full animate-pulse"></div>
+                <span>Watching Drive for results (the Song Map fills in automatically)</span>
+              </div>
+            </div>
+            <div class="mt-5 flex flex-wrap gap-3">
+              <button data-act="open" class="px-4 py-2 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium">Open in Colab</button>
+              ${cliCommand ? '<button data-act="copy" class="px-4 py-2 rounded-2xl border border-white/20 hover:bg-white/5 text-sm">Copy command (run locally)</button>' : ''}
+              <button data-act="close" class="px-4 py-2 rounded-2xl text-xs text-zinc-400 hover:text-white ml-auto">Close (keeps watching)</button>
+            </div>
+          </div>`
+        document.body.appendChild(overlay)
+        overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove() })
+        overlay.querySelector('[data-act="close"]')!.addEventListener('click', () => overlay.remove())
+        overlay.querySelector('[data-act="open"]')!.addEventListener('click', () => window.open(colabUrl, '_blank'))
+        overlay.querySelector('[data-act="copy"]')?.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(cliCommand.trim()) } catch {}
+        })
+        setTimeout(() => { try { window.open(colabUrl, '_blank') } catch {} }, 250)
+      } catch (e: any) {
+        console.warn('[song-map] Analyze failed:', e)
+        songMap?.setState('error', `Could not start analysis: ${e?.message || e}`)
+        lastFailed = 'analyze'
+        void prevState
+      }
+    }
+
+    // No structure yet: pick up a finished Colab/CLI analysis from Drive automatically.
+    if (!structure && sessionMeta?.id) {
+      import('./drive').then(async ({ isSignedIn, isSessionInCloud }) => {
+        if (!isSignedIn() || !isSessionInCloud(sessionMeta.id)) return
+        try {
+          const { loadSongStructureFromCloud } = await import('./drive/sync')
+          const cloud = await loadSongStructureFromCloud(sessionMeta.id)
+          if (cloud && (!structure || structure.source === 'beat-this')) await applyStructure(cloud, { upload: false })
+        } catch (e) {
+          console.warn('[song-map] Auto-load from Drive failed (non-fatal):', e)
+        }
+      }).catch(() => {})
+    }
 
     // ---------- Speed ----------
     const speedChips = document.getElementById('stem-speed-real-chips')!
@@ -4234,6 +4541,7 @@ class WebLooper {
     function updateSpeed() {
       currentRate = stemPlayer.getCurrentPlaybackRate()
       speedLabel.value = currentRate.toFixed(2)
+      songMap?.setRate(currentRate)
       speedChips.querySelectorAll('button').forEach(btn => {
         const v = parseFloat(btn.textContent!.replace('×', ''))
         btn.classList.toggle('active', Math.abs(v - currentRate) < 0.01)
@@ -4716,6 +5024,12 @@ class WebLooper {
 
         // Feed time to the real lyrics panel
         lyricPanel?.setCurrentTime(t)
+        songMap?.setTime(t)
+        if (barCounterEl) {
+          const pos = structure ? structureModel.barAt(t, structure) : null
+          const text = pos ? `Bar ${pos.bar} · Beat ${pos.beat}` : ''
+          if (barCounterEl.textContent !== text) barCounterEl.textContent = text
+        }
 
         const ph = document.getElementById('real-playhead') as HTMLElement
         if (ph) ph.style.left = `${(t / decoded.duration) * 100}%`
@@ -4767,6 +5081,15 @@ class WebLooper {
     // ---------- Keyboard shortcuts ----------
     const keyHandler = (ev: KeyboardEvent) => {
       if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return
+      // Section navigation: , / . loop prev/next section; Shift extends.
+      if (ev.code === 'Comma' || ev.code === 'Period' || ev.key === ',' || ev.key === '.' || ev.key === '<' || ev.key === '>') {
+        if (songMap && structure?.sections.length) {
+          ev.preventDefault()
+          const dir = (ev.code === 'Period' || ev.key === '.' || ev.key === '>') ? 1 : -1
+          songMap.step(dir, ev.shiftKey)
+        }
+        return
+      }
       const key = ev.key.toLowerCase()
 
       switch (key) {
@@ -4778,7 +5101,7 @@ class WebLooper {
           ev.preventDefault()
           {
             const cur = (window as any).__currentStemTime ?? 0
-            loopStart = Math.max(0, Math.min(cur, loopEnd - 0.2))
+            loopStart = Math.max(0, Math.min(snapT(cur), loopEnd - 0.2))
             applyLoopToPlayer()
           }
           break
@@ -4786,7 +5109,7 @@ class WebLooper {
           ev.preventDefault()
           {
             const cur = (window as any).__currentStemTime ?? decoded.duration
-            loopEnd = Math.min(decoded.duration, Math.max(cur, loopStart + 0.2))
+            loopEnd = Math.min(decoded.duration, Math.max(snapT(cur), loopStart + 0.2))
             applyLoopToPlayer()
           }
           break
@@ -4894,6 +5217,8 @@ class WebLooper {
     document.getElementById('exit-stem-real')!.addEventListener('click', () => {
       document.removeEventListener('keydown', keyHandler, { capture: false } as any)
       unsub()
+      stopAnalysisPolling()
+      songMap?.destroy()
       stemPlayer.dispose()
       cleanupPracticeLayout()
       stemArea.remove()

@@ -15,7 +15,8 @@ Loop any part of a song with pixel-perfect precision. Separate stems with AI tha
 ## What makes weblooper special
 
 - **Precision looping** — Drag timeline handles or use `[` and `]` keys. Save as many presets as you want.
-- **AI stem separation** — Full 6-stem separation (drums, bass, **guitar**, **piano**, vocals, other) runs locally using WebGPU. No uploads. No monthly fees.
+- **AI stem separation** — Full 6-stem separation (drums, bass, **guitar**, **piano**, vocals, other) with **BS-RoFormer SW**, the best open 6-stem model — in Colab, on your computer, or in the browser via WebGPU (automatic `htdemucs_6s` fallback). No uploads to us. No monthly fees.
+- **Song Map** — See tempo, bars and labelled sections (Intro, Verse 1, Chorus 1, Solo…). Tap a section to loop it, shift-click to loop a range, snap loop edges to bars or beats, nudge by ±1 bar, and save every section as a loop in one click.
 - **YouTube + local files** — Paste any YouTube link or load a local audio file. Works the same way.
 - **Decoupled stems** — When you separate stems from a YouTube video they become first-class sessions (exactly like local audio). No weird syncing, no video relationship.
 - **Recent videos & previous stems** — Jump straight back into anything you were working on. All your loops and stem sessions are saved locally.
@@ -41,15 +42,15 @@ Open http://localhost:5173.
 3. Press `L` to turn looping on
 4. Use the speed chips or keys `1`–`6` to slow it down
 5. (Optional) Click **Separate Stems** and pick a method:
-   - **On this computer** (recommended) — copy one Terminal command (`uvx`); clean YouTube download + native Demucs on your CPU/GPU
-   - **Google Colab** — free cloud GPU notebook (no local install)
+   - **On this computer** (recommended) — copy one Terminal command (`uvx`); clean YouTube download + BS-RoFormer SW stems and song analysis on your CPU/GPU
+   - **Google Colab** — free cloud GPU notebook (BS-RoFormer SW + song map, no local install)
    - **In browser** — WebGPU in the tab (tab audio capture; quality can vary)
 
 ### Local stems with `uvx` (recommended for YouTube)
 
 No server costs — processing uses **your machine**, results land in **your Google Drive**, and the site auto-loads them.
 
-**Only host prerequisite:** [uv](https://docs.astral.sh/uv/) (`uvx`). Python packages (PyTorch, Demucs, yt-dlp, …) install into an **isolated** cache — nothing needs to be installed system-wide. Works on **macOS, Windows, and Linux**.
+**Only host prerequisite:** [uv](https://docs.astral.sh/uv/) (`uvx`). Python packages (PyTorch, audio-separator, All-In-One, yt-dlp, …) install into an **isolated** cache — nothing needs to be installed system-wide. Works on **macOS, Windows, and Linux**.
 
 1. Install uv once (if needed):
 
@@ -73,8 +74,9 @@ The CLI package lives in [`cli/weblooper-stems`](cli/weblooper-stems). See [`doc
 
 1. Click **Load local audio file (for stems)**
 2. Choose a WAV, MP3, FLAC, etc.
-3. Click **Separate Stems** (first run downloads ~84 MB model)
-4. Once stems are ready you get the full practice workspace with independent timeline, loop handles, mixer, and speed control
+3. Click **Separate Stems** (first run downloads the ~336 MB BS-RoFormer SW model, or ~84 MB `htdemucs_6s` on devices without enough memory / WebGPU support; cached afterwards)
+4. In stem practice, use **Quick beats** for an instant bar ruler or **Analyze song (Colab)** for full sections
+5. Once stems are ready you get the full practice workspace with independent timeline, loop handles, mixer, and speed control
 
 ![Looping](public/brand/looping.jpg)
 
@@ -116,7 +118,7 @@ The harness serves the local production build, uses fresh profiles and loopback-
 - Requires a Chromium-based browser (Chrome, Edge, Brave, etc.)
 - Uses the tab audio capture API (`getDisplayMedia` + `preferCurrentTab`)
 
-The first stem separation will download a large model (~84 MB). After that everything is local.
+The first in-browser stem separation downloads a large model (~336 MB BS-RoFormer SW, or ~84 MB htdemucs_6s as fallback). After that everything is local.
 
 ---
 
@@ -131,6 +133,7 @@ The first stem separation will download a large model (~84 MB). After that every
 | `R`       | Restart from the beginning of the loop |
 | `1`–`6`   | Change playback speed (0.5× → 2×)   |
 | `←` / `→` | Nudge playhead by 1 second          |
+| `,` / `.` | Stem practice: loop previous / next section (`Shift` extends) |
 | `?`       | Show shortcuts modal                |
 | `Esc`     | Close modals                        |
 
@@ -142,7 +145,8 @@ You can also drag the green timeline handles for precise visual control.
 
 - Vite + TypeScript + Tailwind CSS v3.4 + PostCSS/Autoprefixer
 - YouTube IFrame Player API (no backend, no tracking)
-- 6-stem separation via **demucs-rs** (Rust + WebGPU/WASM) in the browser, or **native Demucs** via optional `weblooper-stems` CLI (`uvx`)
+- 6-stem separation with **BS-RoFormer SW** (ONNX Runtime Web + WebGPU in the browser; `audio-separator` in Colab and the optional `weblooper-stems` CLI), with **demucs-rs** `htdemucs_6s` as browser fallback
+- Song structure via **All-In-One** (+ SongFormer labels in Colab) and an in-browser **Beat This!** beats/bars preview
 - Local CLI + Google Colab hand off results through the user’s **Google Drive** (same poll/load path)
 - All state lives in `localStorage` + OPFS (Origin Private File System) for stems
 - Tab audio capture remains available as a browser-only YouTube path

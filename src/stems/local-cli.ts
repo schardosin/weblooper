@@ -10,7 +10,7 @@
  */
 
 /** Pin CLI version so site-generated commands stay compatible. */
-export const WEBLOOPER_STEMS_CLI_VERSION = '0.1.2'
+export const WEBLOOPER_STEMS_CLI_VERSION = '0.2.0'
 
 export const WEBLOOPER_STEMS_PACKAGE = 'weblooper-stems'
 
@@ -151,9 +151,10 @@ function uvxFromPrefix(): string {
 export function formatUvxCommand(
   job: LocalCliJobPayload,
   os: HostOs = detectHostOs(),
+  subcommand: 'run' | 'analyze' = 'run',
 ): string {
   const payload = encodeJobPayload(job)
-  const core = `${uvxFromPrefix()} run`
+  const core = `${uvxFromPrefix()} ${subcommand}`
   if (os === 'windows') {
     // PowerShell: single quotes = literal string (safe for base64url payload)
     return `${core} '${payload}'`

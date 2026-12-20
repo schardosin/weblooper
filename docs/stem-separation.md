@@ -4,17 +4,23 @@
 
 This matches weblooper's philosophy: focused on musicians, no accounts, no tracking, no bullshit — now extended to "no recurring inference bills either".
 
-## Current Status (May 2026) — Engine Decision Made
+## Models
 
-**Primary and only engine:** **demucs-rs** (nikhilunni) + `htdemucs_6s` model.
+All paths produce the same six stems — Drums, Bass, **Guitar**, **Piano**, Vocals, Other — so sessions, storage and the mixer are unchanged.
 
-This is the full 6-stem experience the user requested:
-- Drums, Bass, **Guitar**, **Piano**, Vocals, Other
+| Path | Default model | Fallback |
+|---|---|---|
+| Google Colab notebook | **BS-RoFormer SW** via `audio-separator` (`BS-Roformer-SW.ckpt`) | — |
+| `weblooper-stems` CLI (`uvx`) | **BS-RoFormer SW** via `audio-separator` | `--model htdemucs_6s` (extra `demucs`) |
+| In the browser | **BS-RoFormer SW** ONNX (fp16, ~336 MB) on ONNX Runtime Web / WebGPU | demucs-rs `htdemucs_6s` (~84 MB) |
 
-- `htdemucs_6s` (~55 MB). 4-stem support (previous demucs-web path) has been completely removed.
-- Audio source for v1: User provides local audio file.
+BS-RoFormer SW scores roughly +3 to +6 dB SDR over `htdemucs_6s` on every stem (see `docs/research-stems-and-structure.md`).
 
-The demucs-rs WASM + WebGPU integration is now the sole focus.
+**Browser engine selection** (`src/stems/engine.ts`): `createBestStemEngine()` picks `RoformerEngine` when a WebGPU adapter exists and the device is not low-memory (`isLowMemoryDevice()`), otherwise `DemucsRsEngine('htdemucs_6s')`. If BS-RoFormer fails during a run, the separation is retried once with the htdemucs_6s engine and the status reads "Retrying with the lighter model…". Session meta records `bs_roformer_sw (browser)` or `htdemucs_6s (browser)`; Colab and CLI sessions record `colab-bs_roformer_sw` / `local-bs_roformer_sw`.
+
+**BS-RoFormer in the browser** (`src/stems/roformer-adapter.ts`, `workers/roformer-worker.ts`, `roformer-dsp.ts`): the fp16 ONNX export from `huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx` is downloaded once with MB progress and cached in Cache Storage (`weblooper-models-v1`). Audio is processed at 44.1 kHz stereo in fixed 4 s chunks (the graph's trace length, T = 345 frames) joined with a 50% Hann overlap-add. STFT/iSTFT run in JavaScript and match `torch.stft(n_fft=2048, hop=512, hann, center=True)` — the export's I/O contract.
+
+### htdemucs_6s fallback (demucs-rs)
 
 **Important (May 2026):** The original Hugging Face repo `nikhilunni/demucs-rs` now returns 404.  
 The model weights (`htdemucs_6s.safetensors` etc.) are hosted at:
@@ -82,6 +88,38 @@ The worker will detect the WASM and the real inference will run.
 
 **Current state**: The WASM artifacts must be built locally (see script below) and placed in `src/vendor/demucs-rs/`. Once present, the worker loads them via proper Vite `import.meta.url` resolution. The model weights are fetched at runtime from Hugging Face (set-soft/audio_separation) when the user triggers separation.
 
+## Song Map (tempo, bars and sections)
+
+The Player & Loops tab starts with a full-width **Song Map** above the timeline:
+
+- **Header:** `♩ 120 BPM · 4/4` and the current `Bar 12.3`; when the speed is not 1×, the effective tempo is shown (`90 BPM at 0.75×`). A **Snap** control (Off / Beat / Bar, remembered in `weblooper_snap_mode`; Bar by default when a song map exists) and **‹ Section / Section ›** buttons.
+- **Section strip:** colour-coded blocks sized to their duration (Intro, Verse 1, Chorus 1, Solo…). Narrow blocks shorten to `V1`, `C1`, `S`.
+- **Bar ruler:** drawn on the timeline behind the loop region, playhead and handles — bar lines with numbers every 1/2/4/8… bars (labels ≥ 36 px apart) and beat ticks when there is room.
+
+**Looping by section:** tap a block to loop exactly that section — loop start/end jump to it, LOOP turns on, playback seeks to its start (and keeps playing if it was) and the block is highlighted. Shift-click or long-press (450 ms) another block to extend the loop over the contiguous range. Tapping the only selected block again clears the loop, exactly like Clear loop. Keys: `,` / `.` loop the previous / next section, `Shift+,` / `Shift+.` extend the range.
+
+**Snapping:** with Snap on, handle drags, Set start/end, typed start/end times and the `[` / `]` keys snap to the nearest bar or beat (the 0.2 s minimum loop length still applies), and the nudge buttons become **−1 bar / +1 bar** (or beat). Snap Off restores the ±0.5 s nudges.
+
+**Saved loops:** **Save sections** creates one card per section (e.g. "Chorus 2 · bars 21–24"), skipping ranges that already exist (±0.2 s). Cards show bar ranges whenever a song map exists. The transport shows `Bar 12 · Beat 3`.
+
+**States:**
+
+| State | What you see |
+|---|---|
+| Ready | Sections, bars and beats |
+| Beats only | Bar ruler + BPM, "Sections unavailable" and **Analyze song** |
+| Not analyzed | "Song map not analyzed yet", **Analyze song (Colab)** and **Quick beats** |
+| Analyzing | Spinner and progress; all other controls stay usable |
+| Error | Message and **Retry** |
+
+**Analyze song (Colab)** needs Google Drive sign-in (otherwise "Sign in to analyze"). It uploads the session if needed, writes `weblooper-song-analyzer.ipynb` into the session folder, opens Colab and polls `meta.json` every 15 s for up to 15 minutes; a "Copy command" option runs the same analysis locally with `weblooper-stems analyze`. **Quick beats** runs Beat This! (`@jgorset/beat-this`, `final0` model, ~83 MB, WebGPU then WASM) in a Web Worker on the summed stems and fills the bar ruler and BPM in seconds. Its result (`source: 'beat-this'`) is saved locally, uploaded only when Drive has no structure yet, and never replaces a Colab/CLI analysis. On opening a session without a song map, a finished analysis already in Drive is loaded automatically.
+
+**Analysis pipeline (Colab / CLI):** after BS-RoFormer SW separation, All-In-One (`all-in-one-infer`, `harmonix-all`) runs on 4 merged stems (bass, drums, vocals, other = guitar + piano + other) to get BPM, beats, downbeats and sections. In Colab, SongFormer then refines the section labels, with boundaries snapped to the nearest downbeat (`source: 'allin1+songformer'`); if it fails the All-In-One labels are kept (`allin1`). Analysis failures never fail the stem job.
+
+**Data:** the result is a `SongStructure` (`src/structure/types.ts`) stored additively as `songStructure` (+ `songStructureProcessedAt`) in the session folder's `meta.json` and in the local session meta. Shape: `{ version: 1, bpm, beatsPerBar, beats: [{t, posInBar}], bars: [{index, start, end}], sections: [{id, label, ordinal, start, end, startBar, endBar}], source, model?, processedAt?, duration }`. Labels: intro, verse, pre-chorus, chorus, bridge, solo, inst, break, outro. Data from Drive or storage is checked with `isValidStructure`; sessions without `songStructure` work exactly as before.
+
+Code: `src/structure/model.ts` (pure helpers, `npm run test:structure-model`), `src/structure/song-map.ts` + `.css` (UI), `src/structure/beat-preview.ts` + `workers/beat-this-worker.ts` (Quick beats), `cli/weblooper-stems/src/weblooper_stems/structure.py` (Python twin, `pytest tests/test_structure.py`). Browser checks: `npm run test:song-map` (section looping, range extension, bar snapping, nudges, section keys, Save sections, BPM/bar readouts, empty/analyzing/error/beats-only states, seven viewports without page scrolling) and `npm run test:roformer` (engine selection, fallback, STFT round trip).
+
 ## Stem Practice Workspace
 
 Opening separated stems fills the browser viewport without requiring browser fullscreen mode. The workspace has **Player & Loops**, **Stem Mixer**, and **Lyrics** tabs. Playback controls remain visible across tabs, and switching tabs preserves the current audio and mixer settings.
@@ -101,5 +139,7 @@ To verify, start `npm run dev`, then run `npm run test:workspace-library`. It ch
 ## Related
 
 - Main README "Planned" section
-- `src/stems/` (especially `demucs-rs-adapter.ts` and `workers/demucs-rs-worker.ts`)
+- `src/stems/` (`engine.ts`, `roformer-adapter.ts`, `workers/roformer-worker.ts`, `demucs-rs-adapter.ts`, `workers/demucs-rs-worker.ts`)
+- `src/structure/` (Song Map, song structure model, Quick beats)
+- `docs/research-stems-and-structure.md` (model research and decision)
 - `src/audio/decoder.ts` (audio file handling)

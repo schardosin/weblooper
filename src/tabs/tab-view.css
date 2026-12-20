@@ -89,3 +89,24 @@
 @media (max-height: 600px) {
   .tab-speed { min-height: 24px; padding: 1px 6px; font-size: 11px; }
 }
+
+/* Focus view: the 3D highway fills the window (not browser fullscreen) with only Play/Pause and Restart. */
+.tab-focus-open { position: absolute; top: 10px; right: 10px; z-index: 2; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(9,9,11,.6); color: #e4e4e7; backdrop-filter: blur(4px); }
+.tab-focus-open:hover { background: rgba(39,39,42,.85); }
+.tab-focus-bar { display: none; }
+.tab-view.tab-focused .tab-highway { position: fixed; inset: 0; z-index: 400; border-radius: 0; }
+.tab-view.tab-focused .tab-focus-open { display: none; }
+.tab-view.tab-focused .tab-focus-bar {
+  display: flex; align-items: center; gap: 10px; position: absolute; z-index: 2;
+  left: 50%; transform: translateX(-50%); bottom: max(16px, env(safe-area-inset-bottom));
+  padding: 8px; border-radius: 18px; background: rgba(9,9,11,.72); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(6px);
+}
+.tab-focus-btn { min-height: 48px; min-width: 48px; padding: 8px 18px; border-radius: 14px; border: 1px solid #3f3f46; background: #27272a; color: #f4f4f5; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.tab-focus-btn:hover { background: #3f3f46; }
+.tab-focus-play { min-width: 128px; background: #10b981; border-color: #10b981; color: #052e16; }
+.tab-focus-play:hover { background: #34d399; }
+.tab-focus-exit { padding: 8px 14px; }
+@media (max-width: 480px), (max-height: 420px) {
+  .tab-focus-btn { min-height: 42px; padding: 6px 12px; font-size: 13px; }
+  .tab-focus-play { min-width: 104px; }
+}

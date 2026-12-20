@@ -168,6 +168,7 @@ The **Tabs** page in stem practice shows a tab you import yourself, kept in sync
   - **Timing:** stem time is mapped to tab time through the same sync points the 2D cursor uses (`src/tabs/time-map.ts`, piecewise linear between bar starts), so Adjust nudges, anchors, Re-align, loops, speed changes and Song Map taps work in both views.
   - **Note speed:** a selector for how fast notes travel: Slower, Normal or Faster.
   - **Saved choices:** the view and the note speed are stored in localStorage (`weblooper_tab_display`, `weblooper_tab_note_speed`).
+  - **Focus view:** the ⤢ button in the top-right corner of the 3D highway (or **F**) makes the highway fill the whole window, not browser fullscreen, with only **Play/Pause**, **Restart** (Restart loop when looping) and ✕. **Escape**, ✕ or **F** go back. Sync, loops and speed keep working as usual.
   - **Fonts:** the highway uses system fonts, so nothing is loaded from Google Fonts.
   - **Drawing:** frames are drawn only while the 3D view is visible, and pausing draws a still frame.
   - **Fallback:** a track with no stringed staff, or one that can't be modelled, falls back to 2D with a note.

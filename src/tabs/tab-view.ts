@@ -28,6 +28,8 @@ export interface TabViewPlayer {
   getRate(): number
   isPlaying(): boolean
   getTime(): number
+  /** Restart from the loop start (or the track start when not looping). */
+  restart?(): void
 }
 
 export interface TabViewOptions {
@@ -60,6 +62,9 @@ export interface TabViewHandle {
   getTabTimeMs(): number
   /** Frames the 3D highway has drawn (test hook). */
   getHighwayFrames(): number
+  /** Focus view: the 3D highway fills the window with only Play/Pause and Restart. */
+  isFocused(): boolean
+  setFocus(on: boolean): void
   readonly api: alphaTab.AlphaTabApi | null
   destroy(): void
 }
@@ -143,7 +148,16 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
         <div class="tab-empty-note">Tab files stay on this device and in your own Google Drive.</div>
       </div>
       <div class="tab-tracks" data-role="tracks" hidden></div>
-      <div class="tab-highway" data-role="highway" hidden></div>
+      <div class="tab-highway" data-role="highway" hidden>
+        <button type="button" class="tab-focus-open" data-action="focus" aria-label="Focus view" title="Focus view: 3D highway only (F)">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        </button>
+        <div class="tab-focus-bar" data-role="focus-bar" role="toolbar" aria-label="Focus view controls">
+          <button type="button" class="tab-focus-btn" data-action="focus-restart" data-role="focus-restart">↺ <span>Restart</span></button>
+          <button type="button" class="tab-focus-btn tab-focus-play" data-action="focus-play" data-role="focus-play">▶ <span>Play</span></button>
+          <button type="button" class="tab-focus-btn tab-focus-exit" data-action="focus-exit" aria-label="Exit focus view" title="Exit focus view (Esc)">✕</button>
+        </div>
+      </div>
       <div class="tab-scroll" data-role="scroll" hidden><div class="tab-surface" data-role="surface"></div></div>
     </div>
     <input type="file" accept="${TAB_ACCEPT}" data-role="file" hidden>
@@ -152,6 +166,24 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
   const toolbar = q('toolbar'), status = q('status'), empty = q('empty'), tracksEl = q('tracks'), adjustEl = q('adjust')
   const scroll = q('scroll'), surface = q('surface'), fileInput = q<HTMLInputElement>('file')
   const highwayEl = q('highway')
+  const focusPlay = q('focus-play'), focusRestart = q('focus-restart')
+  let focused = false
+  function updateFocusControls() {
+    const playing = opts.player.isPlaying()
+    focusPlay.innerHTML = playing ? '❚❚ <span>Pause</span>' : '▶ <span>Play</span>'
+    focusPlay.setAttribute('aria-label', playing ? 'Pause' : 'Play')
+    focusRestart.innerHTML = `↺ <span>${opts.getSectionWindow() ? 'Restart loop' : 'Restart'}</span>`
+  }
+  function setFocus(on: boolean) {
+    on = on && !highwayEl.hidden
+    if (on === focused) return
+    focused = on
+    container.classList.toggle('tab-focused', on)
+    document.documentElement.classList.toggle('tab-focus-open', on)
+    updateFocusControls()
+    if (on) focusPlay.focus()
+    else highwayEl.querySelector<HTMLElement>('.tab-focus-open')?.focus()
+  }
   const effectiveDisplay = (): TabDisplay => (fallback2d ? '2d' : display)
   q<HTMLAnchorElement>('songsterr').href = `https://www.songsterr.com/?pattern=${encodeURIComponent(opts.title.replace(/^YouTube — /, ''))}`
 
@@ -170,6 +202,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     scroll.hidden = !scoreVisible || eff !== '2d'
     highwayEl.hidden = !scoreVisible || eff !== '3d'
     highway?.setActive(scoreVisible && eff === '3d')
+    if (highwayEl.hidden && focused) setFocus(false)
     const showToolbar = scoreVisible
     toolbar.hidden = !showToolbar
     if (showToolbar) {
@@ -580,6 +613,10 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     if (action === 'import' || action === 'replace') { fileInput.value = ''; fileInput.click() }
     else if (action === 'remove') void removeTab()
     else if (action === 'realign') void runAlignment(opts.getSectionWindow())
+    else if (action === 'focus') setFocus(true)
+    else if (action === 'focus-exit') setFocus(false)
+    else if (action === 'focus-play') { if (opts.player.isPlaying()) opts.player.pause(); else opts.player.play(); updateFocusControls() }
+    else if (action === 'focus-restart') { if (opts.player.restart) opts.player.restart(); else opts.player.seek(opts.getSectionWindow()?.[0] ?? 0); updateFocusControls() }
     else if (action === 'display') setDisplay(btn.dataset.display === '2d' ? '2d' : '3d')
     else if (action === 'adjust') { adjustOpen = !adjustOpen; render() }
     else if (action === 'adjust-done') { adjustOpen = false; render() }
@@ -611,6 +648,13 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
 
   // Alt+←/→ nudge the sync by ±10 ms while the Tabs page is visible.
   const keyHandler = (ev: KeyboardEvent) => {
+    const tgt = ev.target as HTMLElement | null
+    const typing = !!tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT' || tgt.isContentEditable)
+    // Escape leaves focus view; F toggles it while the 3D highway is showing.
+    if (focused && ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); setFocus(false); return }
+    if (!typing && !ev.altKey && !ev.metaKey && !ev.ctrlKey && (ev.key === 'f' || ev.key === 'F') && (focused || (container.getClientRects().length && !highwayEl.hidden))) {
+      ev.preventDefault(); setFocus(!focused); return
+    }
     if (!ev.altKey || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return
     if (!container.getClientRects().length || !sheet?.syncPoints.length) return
     const t = ev.target as HTMLElement | null
@@ -618,7 +662,8 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     ev.preventDefault()
     nudge(ev.key === 'ArrowRight' ? 10 : -10)
   }
-  document.addEventListener('keydown', keyHandler)
+  // Capture phase so Escape exits focus view before other Escape handlers run.
+  document.addEventListener('keydown', keyHandler, true)
 
   // ---------- restore ----------
   async function restore() {
@@ -655,6 +700,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     },
     setPlaying(playing: boolean) {
       pushHighwayTime()
+      if (focused) updateFocusControls()
       if (!api || !output) return
       try { if (playing) api.play(); else api.pause() } catch {}
     },
@@ -669,11 +715,14 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     setDisplay,
     getTabTimeMs: () => tabTimeMs(),
     getHighwayFrames: () => highway?.getFrames() ?? 0,
+    isFocused: () => focused,
+    setFocus,
     /** Debug/test hook: underlying alphaTab API. */
     get api() { return api },
     destroy() {
       destroyed = true
-      document.removeEventListener('keydown', keyHandler)
+      document.removeEventListener('keydown', keyHandler, true)
+      if (focused) document.documentElement.classList.remove('tab-focus-open')
       if (persistTimer) { clearTimeout(persistTimer); if (sheet) opts.onChange(sheet) }
       visibility?.disconnect()
       worker?.terminate()

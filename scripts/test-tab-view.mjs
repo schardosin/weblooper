@@ -128,6 +128,65 @@ try {
   await page.locator('#stem-loops-strip').click()
   console.log('PASS the 3D highway resizes with the Player & Loops panel')
 
+  // Focus view: the highway fills the window with only Play/Pause, Restart and exit.
+  assert(await page.locator('#real-tab-panel .tab-focus-open').isVisible(), 'focus button on the 3D view')
+  const ffr = await tv('getHighwayFrames')
+  await page.locator('#real-tab-panel .tab-focus-open').click()
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await page.waitForTimeout(300)
+  const focusFit = await page.evaluate(() => {
+    const hw = document.querySelector('#real-tab-panel .tab-highway').getBoundingClientRect()
+    const cv = document.querySelector('#real-tab-panel .tab-highway canvas').getBoundingClientRect()
+    const top = el => { const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (hit === el || el.contains(hit)) }
+    const bar = [...document.querySelectorAll('#real-tab-panel .tab-focus-bar button')].filter(b => b.getClientRects().length)
+    return {
+      fills: Math.abs(hw.width - innerWidth) < 1 && Math.abs(hw.height - innerHeight) < 1 && Math.abs(cv.width - innerWidth) < 1,
+      buttons: bar.map(b => b.getAttribute('aria-label') || b.textContent.trim()),
+      onTop: bar.every(top),
+      noScroll: document.documentElement.scrollHeight <= innerHeight,
+    }
+  })
+  assert.deepEqual(focusFit, { fills: true, buttons: ['↺ Restart', 'Play', 'Exit focus view'], onTop: true, noScroll: true }, 'focus view fills the window with only Play/Pause and Restart')
+  assert.equal(await tv('isFocused'), true)
+  assert((await tv('getHighwayFrames')) > ffr, 'highway redraws at the full size')
+  const tBefore = await page.evaluate(() => window.__currentStemTime ?? 0)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.waitForFunction(() => document.querySelector('#real-tab-panel [data-role="focus-play"]').getAttribute('aria-label') === 'Pause')
+  await page.waitForTimeout(600)
+  assert((await page.evaluate(() => window.__currentStemTime)) > tBefore + 0.2, 'Play in focus view plays the stems')
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await page.waitForFunction(() => document.querySelector('#real-tab-panel [data-role="focus-play"]').getAttribute('aria-label') === 'Play')
+  await page.locator('#real-tab-panel [data-role="focus-restart"]').click()
+  await page.waitForTimeout(200)
+  assert((await page.evaluate(() => window.__currentStemTime)) < 0.6, 'Restart goes back to the start')
+  // Restart also plays (like the main Restart button); the button shows Pause.
+  await page.waitForFunction(() => document.querySelector('#real-tab-panel [data-role="focus-play"]').getAttribute('aria-label') === 'Pause')
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await page.waitForFunction(() => document.querySelector('#real-tab-panel [data-role="focus-play"]').getAttribute('aria-label') === 'Play')
+  for (const [w, h] of [[1728, 963], [390, 844], [844, 390]]) {
+    await page.setViewportSize({ width: w, height: h })
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+    const ok = await page.evaluate(() => {
+      const hw = document.querySelector('#real-tab-panel .tab-highway').getBoundingClientRect()
+      const inside = [...document.querySelectorAll('#real-tab-panel .tab-focus-bar button')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight })
+      return Math.abs(hw.width - innerWidth) < 1 && Math.abs(hw.height - innerHeight) < 1 && inside
+    })
+    assert(ok, `${w}x${h}: focus view fills the window and its buttons fit`)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const panelBefore = await page.locator('#stem-loops-panel').isVisible()
+  await page.keyboard.press('Escape')
+  assert.equal(await tv('isFocused'), false, 'Escape leaves focus view')
+  assert.equal(await page.locator('#stem-loops-panel').isVisible(), panelBefore, 'Escape only leaves focus view')
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('f')
+  assert.equal(await tv('isFocused'), true, 'F enters focus view')
+  await page.locator('#real-tab-panel .tab-focus-exit').click()
+  assert.equal(await tv('isFocused'), false, '✕ leaves focus view')
+  assert(Math.abs((await canvas.boundingBox()).width - w1) < 2, 'highway returns to its page size')
+  console.log('PASS focus view: 3D highway fills the window with Play/Pause and Restart; Esc / F / ✕')
+
   // The timeline is always visible above the pages, so seeking never leaves Tabs.
   const seekTo = async sec => {
     await page.evaluate(sec => {
@@ -223,7 +282,8 @@ try {
   const before = await page.evaluate(() => window.__currentStemTime)
   // Click on the second staff line (the tab staff of the first system).
   const surface = await page.locator('#real-tab-panel .tab-surface').boundingBox()
-  await page.mouse.click(surface.x + surface.width * 0.5, surface.y + 150)
+  // Left part of the first system: far from the current time (bar ~4), whatever the layout width.
+  await page.mouse.click(surface.x + surface.width * 0.15, surface.y + 150)
   await page.waitForTimeout(300)
   const after = await page.evaluate(() => window.__currentStemTime)
   assert(Math.abs(after - before) > 0.2, `clicking the tab seeks the stems (${before} → ${after})`)

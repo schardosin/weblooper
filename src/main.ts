@@ -5146,6 +5146,7 @@ class WebLooper {
           getRate: () => currentRate,
           isPlaying: () => stemPlayer.isCurrentlyPlaying(),
           getTime: () => stemPlayer.getCurrentTime(),
+          restart: () => stemPlayer.restart(),
         },
         initial: sessionMeta?.tabSheet,
         onChange: (sheet) => {

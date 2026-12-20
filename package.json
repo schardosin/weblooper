@@ -13,7 +13,8 @@
     "test:workspace-library": "node scripts/test-workspace-library.mjs",
     "test:structure-model": "tsx scripts/test-structure-model.mjs",
     "test:song-map": "node scripts/test-song-map.mjs",
-    "test:roformer": "node scripts/test-roformer-engine.mjs"
+    "test:roformer": "node scripts/test-roformer-engine.mjs",
+    "test:video-practice": "node scripts/test-video-practice.mjs"
   },
   "devDependencies": {
     "autoprefixer": "^10.6.1",

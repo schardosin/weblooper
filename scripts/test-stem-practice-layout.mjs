@@ -119,9 +119,9 @@ try {
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('#stem-tab-player').click()
-  await page.getByRole('button', { name: 'Next saved loops' }).click()
+  await page.locator('#stem-practice-area').getByRole('button', { name: 'Next saved loops' }).click()
   await page.waitForFunction(() => document.querySelector('#stem-presets-list').scrollLeft > 50)
-  await page.getByRole('button', { name: 'Previous saved loops' }).click()
+  await page.locator('#stem-practice-area').getByRole('button', { name: 'Previous saved loops' }).click()
   await page.waitForFunction(() => document.querySelector('#stem-presets-list').scrollLeft <= 5)
   await page.locator('#stem-presets-list [data-action="load"]').first().click()
   assert.equal((await page.locator('#stem-loop-toggle-real').textContent()).trim(), 'LOOP ON', 'Selecting a saved loop enables looping')
@@ -202,8 +202,8 @@ try {
     await page.locator('#stem-presets-list [data-action="delete"]').first().click()
   }
   assert(await page.locator('#stem-no-presets-hint').isVisible())
-  assert(await page.locator('[aria-label="Next saved loops"]').isDisabled())
-  assert(await page.locator('[aria-label="Previous saved loops"]').isDisabled())
+  assert(await page.locator('#stem-practice-area [aria-label="Next saved loops"]').isDisabled())
+  assert(await page.locator('#stem-practice-area [aria-label="Previous saved loops"]').isDisabled())
   assert.equal(await page.locator('.stem-practice-carousel').isVisible(), false)
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height })

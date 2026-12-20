@@ -8,6 +8,7 @@ import './style.css'
 import { decodeAudioFile, estimateSeparationMinutes } from './audio/decoder'
 import { StemPlayer, createStemMixerUI, type StemTrack } from './stems'
 import { decorateLibraryCard, mountWorkspaceLibrary } from './workspace-library'
+import { mountVideoPracticeLayout } from './video-practice-layout'
 
 // ============================================
 // Types
@@ -919,6 +920,9 @@ class WebLooper {
       shortcutsModal: document.getElementById('shortcuts-modal')!,
       closeShortcuts: document.getElementById('close-shortcuts')!,
     }
+
+    // Viewport-filling YouTube practice layout (same structure as stem practice).
+    mountVideoPracticeLayout(this.els.playerSection)
 
     // Hide the stems button until a video is loaded
     this.els.separateStemsFromYtBtn.classList.add('hidden')

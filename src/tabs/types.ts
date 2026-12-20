@@ -30,7 +30,10 @@ export interface TabSheetMeta {
   version: 1
   fileName: string
   format: TabFormat
+  /** Track the sync was computed from (matched against the guitar stem). */
   trackIndex: number
+  /** Track shown in the 2D / 3D views; defaults to trackIndex. Bars are shared, so sync points apply to every track. */
+  viewTrackIndex?: number
   syncPoints: TabSyncPoint[]
   confidence: SyncConfidence
   /** Global manual offset already included in syncPoints (ms). */
@@ -55,6 +58,7 @@ export function isValidTabSheet(x: unknown): x is TabSheetMeta {
   if (typeof t.fileName !== 'string' || !t.fileName) return false
   if (typeof t.format !== 'string' || !(TAB_FORMATS as readonly string[]).includes(t.format)) return false
   if (!isNum(t.trackIndex) || t.trackIndex < 0 || !Number.isInteger(t.trackIndex)) return false
+  if (t.viewTrackIndex !== undefined && (!isNum(t.viewTrackIndex) || t.viewTrackIndex < 0 || !Number.isInteger(t.viewTrackIndex))) return false
   if (typeof t.confidence !== 'string' || !(SYNC_CONFIDENCE as readonly string[]).includes(t.confidence)) return false
   if (!isNum(t.offsetMs)) return false
   if (t.alignedAt !== undefined && typeof t.alignedAt !== 'string') return false

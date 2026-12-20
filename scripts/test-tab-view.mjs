@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import * as alphaTab from '@coderline/alphatab'
 
 // Tabs page: import a Guitar Pro file in stem practice, render it with alphaTab,
 // auto-sync to a synthesized guitar stem, follow StemPlayer time, seek on click,
@@ -16,6 +17,24 @@ await page.route('**/src/main.ts*', async route => {
 })
 const base = process.env.WEBLOOPER_URL || 'http://127.0.0.1:5173/weblooper/'
 const FIXTURE = new URL('./fixtures/tab-fixture.gp', import.meta.url).pathname
+/** Same lead riff as the fixture, plus a bass and a drum track (Guitar Pro 7 bytes). */
+function multiTrackGp() {
+  const riff = ['0.6', '3.6', '5.6', '7.6', '0.5', '2.5', '3.5', '5.5', '0.4', '2.4', '4.4', '5.4', '0.3', '2.3', '4.3', '5.3']
+  const lead = [], bass = [], drums = []
+  for (let b = 0; b < 8; b++) {
+    lead.push([0, 1, 2, 3].map(q => riff[(b * 4 + q) % riff.length] + '.4').join(' '))
+    bass.push(`${b % 2 ? 3 : 0}.4.2 ${b % 2 ? 5 : 2}.4.2`)
+    drums.push('KickHit.4 SnareHit.4 KickHit.4 SnareHit.4')
+  }
+  const tex = `\\title "Multi" \\tempo 120 . \\track "Lead Guitar" \\ts 4 4 ${lead.join(' | ')} \\track "Bass" \\tuning (G2 D2 A1 E1) \\ts 4 4 ${bass.join(' | ')} \\track "Drums" \\instrument percussion \\articulation defaults \\ts 4 4 ${drums.join(' | ')}`
+  const settings = new alphaTab.Settings()
+  const log = console.log, warn = console.warn
+  console.log = console.warn = () => {}
+  try {
+    const score = alphaTab.importer.ScoreLoader.loadAlphaTex(tex, settings)
+    return Buffer.from(new alphaTab.exporter.Gp7Exporter().export(score, settings))
+  } finally { console.log = log; console.warn = warn }
+}
 const LEAD_IN = 2000
 const SPEED = 1.05 // performance is 5 % faster than the tab's 120 BPM
 const BAR_MS = 2000 / SPEED
@@ -456,6 +475,78 @@ try {
   await page.waitForTimeout(600)
   assert.equal(await tv('getHighwayFrames'), fr, 'no 3D frames after Remove')
   console.log('PASS Remove clears the tab, its file and its sync data')
+
+  // ---------- All instruments: no picker on import; choose the instrument in the toolbar ----------
+  await page.setInputFiles('#real-tab-panel input[type=file]', { name: 'multi.gp', mimeType: 'application/octet-stream', buffer: multiTrackGp() })
+  await page.waitForFunction(() => document.querySelector('#real-tab-panel').dataset.state === 'ready', null, { timeout: 30000 })
+  assert.equal(await page.getByText('Which part do you want to follow?').count(), 0, 'no track question on import')
+  const trackSel = page.getByRole('combobox', { name: 'Instrument' })
+  assert.deepEqual((await trackSel.locator('option').allTextContents()).map(t => t.trim()), ['Lead Guitar · 6 strings', 'Bass · 4 strings', 'Drums · drums'])
+  assert.equal(await trackSel.inputValue(), '0', 'opens on the guitar track')
+  assert.equal(await tv('getViewTrack'), 0)
+  assert.equal(await tv('getDisplay'), '3d')
+  const multiPts = await syncPoints()
+  assert.equal(multiPts.length, 8, 'synced to the guitar track')
+  const sheetNow = () => page.evaluate(() => JSON.parse(localStorage.getItem('weblooper_stem_sessions_v1')).find(m => m.id === 'tab-view-test').tabSheet)
+
+  // Bass: 3D highway with 4 strings, same sync points, still drawing while playing.
+  await setStemTime((LEAD_IN + 2.5 * BAR_MS) / 1000)
+  await page.waitForTimeout(800)
+  const hGuitar = await hash()
+  await trackSel.selectOption('1')
+  await page.waitForFunction(n => window.__weblooperTabView.getViewTrack() === n && !window.__weblooperTabView.isSwitchingTrack(), 1)
+  assert.equal(await tv('getDisplay'), '3d', 'bass stays in 3D')
+  await setStemTime((LEAD_IN + 2.5 * BAR_MS) / 1000)
+  await page.waitForTimeout(800)
+  assert.notEqual(await hash(), hGuitar, 'the highway now draws the bass part')
+  assert.deepEqual(await syncPoints(), multiPts, 'switching instrument keeps the sync points')
+  const barsAt = await tv('getTabTimeMs')
+  await setStemTime(multiPts[2].millisecondOffset / 1000)
+  assert(Math.abs((await tv('getTabTimeMs')) - 2 * 2000) <= 25, 'bass highway on bar 3 at bar 3\'s time')
+  const fp = await tv('getHighwayFrames')
+  await page.locator('#stem-play-real').click()
+  await page.waitForTimeout(500)
+  assert((await tv('getHighwayFrames')) > fp + 5, 'bass highway animates while playing')
+  await page.locator('#stem-play-real').click()
+  let sh = await sheetNow()
+  assert.equal(sh.trackIndex, 0, 'sync track stays the guitar')
+  assert.equal(sh.viewTrackIndex, 1, 'viewed instrument saved')
+  void barsAt
+
+  // Drums: no strings, so 2D notation with a note and 3D disabled; back to guitar restores 3D.
+  await trackSel.selectOption('2')
+  await page.waitForFunction(n => window.__weblooperTabView.getViewTrack() === n && !window.__weblooperTabView.isSwitchingTrack(), 2)
+  assert.equal(await tv('getDisplay'), '2d', 'drums fall back to 2D')
+  assert(await page.getByRole('button', { name: '3D', exact: true }).isDisabled(), '3D disabled for drums')
+  assert.match(await page.locator('#real-tab-panel .tab-status').textContent(), /This part can't be shown in 3D/)
+  await page.waitForFunction(() => document.querySelectorAll('#real-tab-panel .tab-surface svg').length > 0, null, { timeout: 15000 })
+  assert(await page.locator('#real-tab-panel .tab-scroll').isVisible())
+  assert.deepEqual(await syncPoints(), multiPts)
+  await page.getByRole('combobox', { name: 'Instrument' }).selectOption('0')
+  await page.waitForFunction(n => window.__weblooperTabView.getViewTrack() === n && !window.__weblooperTabView.isSwitchingTrack(), 0)
+  assert.equal(await tv('getDisplay'), '3d', 'guitar restores 3D')
+  assert.equal(await page.getByRole('button', { name: '3D', exact: true }).isDisabled(), false)
+  sh = await sheetNow()
+  assert.equal(sh.viewTrackIndex, undefined, 'viewing the sync track stores no override')
+
+  // The chosen instrument is remembered when the session is reopened; Re-align still matches the guitar.
+  await page.getByRole('combobox', { name: 'Instrument' }).selectOption('1')
+  await page.waitForFunction(n => window.__weblooperTabView.getViewTrack() === n && !window.__weblooperTabView.isSwitchingTrack(), 1)
+  await enter({ fresh: false })
+  await page.waitForFunction(() => document.querySelector('#real-tab-panel').dataset.state === 'ready', null, { timeout: 20000 })
+  assert.equal(await tv('getViewTrack'), 1, 'bass restored')
+  assert.equal(await page.getByRole('combobox', { name: 'Instrument' }).inputValue(), '1')
+  assert.deepEqual(await syncPoints(), multiPts, 'restored without re-syncing')
+  // Re-align searches the current loop; clear the Solo loop left from the Song Map step first.
+  await page.getByRole('button', { name: 'Clear loop', exact: true }).click()
+  await page.getByRole('button', { name: 'Re-align' }).click()
+  await page.waitForFunction(() => document.querySelector('#real-tab-panel').dataset.state === 'ready', null, { timeout: 30000 })
+  sh = await sheetNow()
+  assert.equal(sh.trackIndex, 0, 'Re-align uses the guitar track')
+  assert.equal(sh.viewTrackIndex, 1, 'and keeps showing the bass')
+  const realigned = sh.syncPoints.map((p, i) => Math.abs(p.millisecondOffset - (LEAD_IN + i * BAR_MS)))
+  assert(Math.max(...realigned) <= 60, `Re-align still lines up with the guitar stem (max ${Math.max(...realigned).toFixed(0)} ms)`)
+  console.log('PASS all instruments load; the toolbar menu switches 3D/2D between guitar, bass and drums without re-syncing, and is remembered')
 
   await page.locator('#exit-stem-real').click()
   console.log('PASS tab view suite')

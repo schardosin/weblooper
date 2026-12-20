@@ -128,6 +128,20 @@ Saved loops appear as top-aligned square cards, filling each column downward bef
 
 Layout code is isolated in `src/stems/practice-layout.ts` and `practice-layout.css`; audio processing and session persistence are unchanged. To run the live browser checks, start `npm run dev`, then run `npm run test:stem-practice` in a second terminal. The test uses installed Google Chrome by default; `CURRENT_CHROMIUM_EXECUTABLE` overrides the executable and `WEBLOOPER_URL` overrides the dev URL. It checks seven viewport sizes, responsive player grouping, Clear loop, and single-column mixer rows, lyric states, loop navigation/save/delete, mixer state/reset, playback, keyboard tab navigation, and exit cleanup using generated audio buffers (no separation download needed).
 
+## Tabs (Guitar Pro / MusicXML)
+
+The **Tabs** page in stem practice shows a tab you import yourself, kept in sync with the stems.
+
+- **Formats:** Guitar Pro 3–8 (`.gp`, `.gp3`, `.gp4`, `.gp5`, `.gpx`) and MusicXML (`.musicxml`, `.mxl`, `.xml`), parsed and rendered by alphaTab (MPL-2.0). Only tablature is shown. When a file has several tracks, you pick one; guitar tracks are listed first. alphaTab's synthesizer is not used: audio always comes from the stems, and alphaTab runs in external-media mode, following the StemPlayer clock.
+- **Privacy:** tab files are never fetched from or shared with anyone. The file is stored as `tab.<ext>` in the session's OPFS folder (`weblooper-stems/<id>/`) and, when signed in, in the session's folder in your own Google Drive. It is never named `.webm`, so stem downloads ignore it. The Songsterr link only opens a search page.
+- **Auto-sync:** `src/tabs/align.ts` runs in a Worker (`src/tabs/workers/align-worker.ts`). It builds a chromagram from the selected track's notes (repeats unrolled) and a chroma + onset feature set from the guitar stem (STFT 4096/1024 at 22.05 kHz). It then runs DTW, using subsequence mode when the tab covers less than 80% of the song (for example a solo-only tab). Each bar start is snapped to the nearest Song Map downbeat within ±90 ms. The result is one alphaTab sync point per played bar.
+- **Confidence:** **high** means mean DTW cost below 0.35 with at least 70% of bars snapped; **medium** means cost below 0.5; anything else is **low**. If alignment fails, the tab follows its own tempo.
+- **Adjust:** shift everything by −100/−10/+10/+100 ms. Alternatively, pick a bar with ‹ › and press **Set bar N here** to pin it to the current playback time; alignment re-runs around the anchors. **Re-align** uses the current loop as the search window when looping is on, so a solo-only tab locks onto the selected Solo section. `Alt+←`/`Alt+→` nudge by −10 / +10 ms while the Tabs page is open.
+- **Song Map link:** tapping a section, or loading a loop preset, moves the tab cursor to that point without changing audio. Clicking a beat in the tab seeks the stems.
+- **Stored meta:** the optional `tabSheet` field on the stem session (local list and `meta.json` in Drive) holds `{ version, fileName, format, trackIndex, syncPoints, confidence, offsetMs, anchors, alignedAt }`. Sessions without it are unchanged.
+
+Tests: `npm run test:tab-storage`, `npm run test:tab-align` (synthetic audio with tempo drift, where every bar must land within 40 ms), and `npm run test:tab-view` (Playwright: import, render, sync, cursor follow, Adjust, Song Map link, persistence, 7 viewports).
+
 ## Workspace Library
 
 The workspace start screen fills the browser viewport when no song is open, using the full width on tablets and laptops (only screens wider than 1680px are capped and centered). Recent YouTube videos and stem separations are split into **YouTube videos** and **Stem separations** tabs with item counts; the selected tab is remembered. Each tab has its own entry point: the YouTube link input and example links appear only in the YouTube tab, and the local audio-file action only in the stems tab.

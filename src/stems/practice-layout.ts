@@ -3,6 +3,7 @@ import './practice-layout.css'
 const TABS = [
   { id: 'player', label: 'Player & Loops' },
   { id: 'mixer', label: 'Stem Mixer' },
+  { id: 'tabs', label: 'Tabs' },
   { id: 'lyrics', label: 'Lyrics' },
 ] as const
 
@@ -12,6 +13,7 @@ export function mountStemPracticeLayout(area: HTMLElement): () => void {
   const header = area.firstElementChild as HTMLElement
   const mixer = get('real-mixer-container')
   const lyrics = get('real-lyrics-panel')
+  const tabPanel = area.querySelector<HTMLElement>('#real-tab-panel')
   const timeline = get('stem-timeline-real')
   const timelineGroup = timeline.parentElement!
   const loopPanel = get('stem-loop-toggle-real').parentElement!.parentElement!
@@ -49,6 +51,7 @@ export function mountStemPracticeLayout(area: HTMLElement): () => void {
   // Mixer and lyrics have their own tabs, not stacked above the timeline.
   mixer.remove()
   lyrics.remove()
+  tabPanel?.remove()
   const adjustments = document.createElement('div')
   adjustments.className = 'stem-practice-adjustments'
   adjustments.append(speed, pitch)
@@ -129,6 +132,7 @@ export function mountStemPracticeLayout(area: HTMLElement): () => void {
   shell.querySelector('#stem-page-player')!.append(songMap, timelineGroup, controlsRow, loopsPanel)
   shell.querySelector('#stem-page-mixer')!.append(mixer)
   shell.querySelector('#stem-page-lyrics')!.append(lyrics)
+  if (tabPanel) shell.querySelector('#stem-page-tabs')!.append(tabPanel)
   const barCounter = document.createElement('div')
   barCounter.id = 'stem-bar-counter'
   time.append(barCounter)

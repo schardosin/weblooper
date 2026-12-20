@@ -9,6 +9,9 @@ export {
   updateCloudStemMeta,
   loadLyricTrackFromCloud,
   loadSongStructureFromCloud,
+  uploadTabFileToCloud,
+  downloadTabFileFromCloud,
+  loadTabSheetFromCloud,
   createColabNotebookForSession,
   // External stem separation (Colab / local CLI)
   createExternalStemSession,

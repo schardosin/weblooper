@@ -14,9 +14,13 @@
     "test:structure-model": "tsx scripts/test-structure-model.mjs",
     "test:song-map": "node scripts/test-song-map.mjs",
     "test:roformer": "node scripts/test-roformer-engine.mjs",
-    "test:video-practice": "node scripts/test-video-practice.mjs"
+    "test:video-practice": "node scripts/test-video-practice.mjs",
+    "test:tab-storage": "node scripts/test-tab-storage.mjs",
+    "test:tab-align": "tsx scripts/test-tab-align.mjs",
+    "test:tab-view": "node scripts/test-tab-view.mjs"
   },
   "devDependencies": {
+    "@coderline/alphatab-vite": "^1.9.0",
     "autoprefixer": "^10.6.1",
     "demucs-web": "^1.0.2",
     "playwright": "1.64.1",
@@ -28,6 +32,7 @@
     "ws": "8.22.0"
   },
   "dependencies": {
+    "@coderline/alphatab": "^1.9.0",
     "@jgorset/beat-this": "^1.2.0",
     "onnxruntime-web": "^1.26.0",
     "soundtouchjs": "^0.3.0",

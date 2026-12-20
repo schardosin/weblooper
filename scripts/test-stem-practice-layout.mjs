@@ -31,7 +31,7 @@ try {
       const panel = new LyricPanel({ container: document.querySelector('#real-lyrics-panel') })
       window.__testLyrics = panel
     })
-    for (const tab of ['player', 'mixer', 'lyrics']) {
+    for (const tab of ['player', 'mixer', 'tabs', 'lyrics']) {
       await page.locator(`#stem-tab-${tab}`).click()
       await page.evaluate(() => new Promise(requestAnimationFrame))
       const overflow = await page.evaluate(() => {

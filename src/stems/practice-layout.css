@@ -56,7 +56,7 @@ html.stem-practice-open, .stem-practice-open body { overflow: hidden; }
 .stem-practice-transport > div:last-child { width: min(65%, 500px); }
 .stem-practice-transport #stem-current-time { font-size: clamp(24px, 4vh, 42px); margin: 0; }
 .stem-practice-transport button { min-height: 44px; padding: 8px; }
-#real-mixer-container, #real-lyrics-panel { height: 100%; margin: 0; }
+#real-mixer-container, #real-lyrics-panel, #real-tab-panel { height: 100%; margin: 0; min-height: 0; }
 #real-mixer-container > div, #real-lyrics-panel > div { height: 100%; display: flex; flex-direction: column; padding: 16px; min-height: 0; }
 #real-mixer-container #mixer-close { display: none; }
 #real-mixer-container #stem-rows { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 8px; }

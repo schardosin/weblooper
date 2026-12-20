@@ -17,6 +17,7 @@ Loop any part of a song with pixel-perfect precision. Separate stems with AI tha
 - **Precision looping** — Drag timeline handles or use `[` and `]` keys. Save as many presets as you want.
 - **AI stem separation** — Full 6-stem separation (drums, bass, **guitar**, **piano**, vocals, other) with **BS-RoFormer SW**, the best open 6-stem model — in Colab, on your computer, or in the browser via WebGPU (automatic `htdemucs_6s` fallback). No uploads to us. No monthly fees.
 - **Song Map** — See tempo, bars and labelled sections (Intro, Verse 1, Chorus 1, Solo…). Tap a section to loop it, shift-click to loop a range, snap loop edges to bars or beats, nudge by ±1 bar, and save every section as a loop in one click.
+- **Synced tabs** — Import your own Guitar Pro (`.gp`, `.gp3`–`.gp5`, `.gpx`) or MusicXML file in the stem view's **Tabs** page. weblooper aligns it to the isolated guitar stem automatically (snapped to the Song Map bars), and the tab cursor follows playback, loops and speed changes. Fine-tune with Adjust (±10/±100 ms, "Set bar N here"). Tab files stay on your device and in your own Google Drive.
 - **YouTube + local files** — Paste any YouTube link or load a local audio file. Works the same way.
 - **Decoupled stems** — When you separate stems from a YouTube video they become first-class sessions (exactly like local audio). No weird syncing, no video relationship.
 - **Recent videos & previous stems** — Jump straight back into anything you were working on. All your loops and stem sessions are saved locally.
@@ -134,6 +135,7 @@ The first in-browser stem separation downloads a large model (~336 MB BS-RoForme
 | `1`–`6`   | Change playback speed (0.5× → 2×)   |
 | `←` / `→` | Nudge playhead by 1 second          |
 | `,` / `.` | Stem practice: loop previous / next section (`Shift` extends) |
+| `Alt+←` / `Alt+→` | Stem practice, Tabs page: nudge tab sync by −10 / +10 ms |
 | `?`       | Show shortcuts modal                |
 | `Esc`     | Close modals                        |
 

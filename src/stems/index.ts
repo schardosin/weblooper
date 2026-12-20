@@ -29,6 +29,10 @@ export {
   updateStemSessionMix,
   updateStemSessionLyricTrack,
   updateStemSessionStructure,
+  updateStemSessionTabSheet,
+  saveStemSessionTabFile,
+  loadStemSessionTabFile,
+  deleteStemSessionTabFile,
   type StemSessionMeta,
 } from './persistence'
 

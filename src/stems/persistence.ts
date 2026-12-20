@@ -41,6 +41,8 @@ export interface StemSessionMeta {
    * Optional and purely additive — sessions without it behave as before.
    */
   songStructure?: import('../structure/types').SongStructure
+  /** Imported Guitar Pro / MusicXML tab + its sync to this recording (file lives in OPFS as tab.<ext>). */
+  tabSheet?: import('../tabs/types').TabSheetMeta
 }
 
 const STORAGE_KEY = 'weblooper_stem_sessions_v1'
@@ -442,4 +444,64 @@ export function updateStemSessionStructure(
     }
     writeMetaList(list)
   }
+}
+
+/** Attach / clear the imported tab (sync points, chosen track) for a session. */
+export function updateStemSessionTabSheet(id: string, tabSheet: import('../tabs/types').TabSheetMeta | undefined): void {
+  const list = readMetaList()
+  const idx = list.findIndex(m => m.id === id)
+  if (idx >= 0) {
+    if (tabSheet) list[idx] = { ...list[idx], tabSheet }
+    else delete list[idx].tabSheet
+    writeMetaList(list)
+  }
+}
+
+const TAB_FILE_PREFIX = 'tab.'
+
+async function sessionDir(id: string, create: boolean): Promise<FileSystemDirectoryHandle | null> {
+  try {
+    const root = await navigator.storage.getDirectory()
+    const stemsDir = await root.getDirectoryHandle(OPFS_ROOT, { create })
+    return await stemsDir.getDirectoryHandle(id, { create })
+  } catch {
+    return null
+  }
+}
+
+async function tabFileNames(dir: FileSystemDirectoryHandle): Promise<string[]> {
+  const names: string[] = []
+  for await (const name of (dir as any).keys() as AsyncIterable<string>) {
+    if (name.startsWith(TAB_FILE_PREFIX)) names.push(name)
+  }
+  return names
+}
+
+/** Store the user's tab file next to the stems as `tab.<ext>` (replaces any previous tab). */
+export async function saveStemSessionTabFile(id: string, bytes: Uint8Array, ext: string): Promise<void> {
+  const dir = await sessionDir(id, true)
+  if (!dir) throw new Error('OPFS is not available')
+  const safeExt = ext.toLowerCase().replace(/[^a-z0-9]/g, '') || 'gp'
+  for (const name of await tabFileNames(dir)) {
+    if (name !== TAB_FILE_PREFIX + safeExt) await dir.removeEntry(name).catch(() => {})
+  }
+  const handle = await dir.getFileHandle(TAB_FILE_PREFIX + safeExt, { create: true })
+  const writable = await (handle as any).createWritable()
+  await writable.write(bytes)
+  await writable.close()
+}
+
+export async function loadStemSessionTabFile(id: string): Promise<{ bytes: Uint8Array; ext: string } | null> {
+  const dir = await sessionDir(id, false)
+  if (!dir) return null
+  const [name] = await tabFileNames(dir)
+  if (!name) return null
+  const file = await (await dir.getFileHandle(name)).getFile()
+  return { bytes: new Uint8Array(await file.arrayBuffer()), ext: name.slice(TAB_FILE_PREFIX.length) }
+}
+
+export async function deleteStemSessionTabFile(id: string): Promise<void> {
+  const dir = await sessionDir(id, false)
+  if (!dir) return
+  for (const name of await tabFileNames(dir)) await dir.removeEntry(name).catch(() => {})
 }

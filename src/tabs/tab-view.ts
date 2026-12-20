@@ -1,0 +1,583 @@
+/**
+ * Tabs page for stem practice: import a Guitar Pro / MusicXML file, render the
+ * chosen track as tablature with alphaTab, auto-sync it to the guitar stem and
+ * let the alphaTab cursor follow the StemPlayer (external-media mode — audio
+ * always comes from the stems; alphaTab never plays sound itself).
+ */
+import './tab-view.css'
+import * as alphaTab from '@coderline/alphatab'
+import type { SongStructure } from '../structure/types'
+import { buildTickLookup, extractPlayedBars, extractTrackNotes } from './score-extract'
+import type { AlignResult, PlayedBar, ScoreNote } from './align'
+import { isValidTabSheet, tabFormatFromName, type SyncConfidence, type TabAnchor, type TabFormat, type TabSheetMeta, type TabSyncPoint } from './types'
+
+export const TAB_VIEW_STATES = ['empty', 'loading', 'track-select', 'aligning', 'ready', 'error'] as const
+export type TabViewState = (typeof TAB_VIEW_STATES)[number]
+
+export const TAB_ACCEPT = '.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.mxl,.xml'
+
+export interface TabViewPlayer {
+  play(): void
+  pause(): void
+  seek(sec: number): void
+  getRate(): number
+  isPlaying(): boolean
+  getTime(): number
+}
+
+export interface TabViewOptions {
+  container: HTMLElement
+  sessionId?: string
+  title: string
+  /** Song duration (s). */
+  duration: number
+  getGuitarStem: () => AudioBuffer | null
+  getStructure: () => SongStructure | undefined
+  /** Current loop as search window (s), or null when not looping. */
+  getSectionWindow: () => [number, number] | null
+  player: TabViewPlayer
+  initial?: TabSheetMeta
+  onChange: (sheet: TabSheetMeta | undefined) => void
+}
+
+export interface TabViewHandle {
+  setTime(sec: number): void
+  setPlaying(playing: boolean): void
+  setRate(rate: number): void
+  scrollToTime(sec: number): void
+  getState(): TabViewState
+  /** Played-bar index (0-based) the cursor is in. */
+  getCursorBar(): number
+  readonly api: alphaTab.AlphaTabApi | null
+  destroy(): void
+}
+
+interface Storage {
+  saveStemSessionTabFile(id: string, bytes: Uint8Array, ext: string): Promise<void>
+  loadStemSessionTabFile(id: string): Promise<{ bytes: Uint8Array; ext: string } | null>
+  deleteStemSessionTabFile(id: string): Promise<void>
+}
+
+const CONFIDENCE_LABEL: Record<SyncConfidence, string> = { high: 'high', medium: 'medium', low: 'low', none: 'tab tempo' }
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
+}
+
+/** Guitar-like, non-percussion tracks first; default = first of those. */
+export function rankTracks(score: alphaTab.model.Score): number[] {
+  const tracks = score.tracks.map((t, i) => {
+    const percussion = t.staves.every(s => s.isPercussion)
+    const strings = t.staves[0]?.tuning?.length ?? 0
+    const guitarName = /guit|gtr|lead|solo|rhythm/i.test(t.name)
+    const score = (percussion ? -100 : 0) + (guitarName ? 10 : 0) + (strings === 6 || strings === 7 ? 5 : strings > 0 ? 1 : 0)
+    return { i, score }
+  })
+  return tracks.filter(t => t.score > -50).sort((a, b) => b.score - a.score || a.i - b.i).map(t => t.i)
+}
+
+export function mountTabView(opts: TabViewOptions): TabViewHandle {
+  const { container } = opts
+  let state: TabViewState = 'empty'
+  let sheet: TabSheetMeta | undefined
+  let fileBytes: Uint8Array | null = null
+  let fileExt = 'gp'
+  let score: alphaTab.model.Score | null = null
+  let trackIndex = 0
+  let playedBars: PlayedBar[] = []
+  let notes: ScoreNote[] = []
+  let api: alphaTab.AlphaTabApi | null = null
+  let output: alphaTab.synth.IExternalMediaSynthOutput | null = null
+  let worker: Worker | null = null
+  let progress = 0
+  let message = ''
+  let lastTimeMs = 0
+  let destroyed = false
+  let adjustOpen = false
+  /** Bar chosen with ‹ › in the Adjust strip; null = follow the cursor. */
+  let targetBar: number | null = null
+  let persistTimer: ReturnType<typeof setTimeout> | null = null
+  let visibility: ResizeObserver | null = null
+  let storage: Storage | null = null
+  const getStorage = async () => (storage ??= (await import('../stems')) as unknown as Storage)
+
+  container.classList.add('tab-view')
+  container.innerHTML = `
+    <div class="tab-toolbar" data-role="toolbar"></div>
+    <div class="tab-adjust" data-role="adjust" hidden></div>
+    <div class="tab-status" data-role="status" role="status"></div>
+    <div class="tab-body" data-role="body">
+      <div class="tab-empty" data-role="empty">
+        <div class="tab-empty-title">No tab yet</div>
+        <div class="tab-empty-text">Import a Guitar Pro (.gp, .gp3–.gp7, .gpx) or MusicXML file. It is synced automatically to the guitar stem.</div>
+        <div class="tab-empty-actions">
+          <button type="button" class="tab-btn tab-btn-primary" data-action="import">Import Guitar Pro / MusicXML</button>
+          <a class="tab-link" data-role="songsterr" target="_blank" rel="noopener noreferrer">Find tabs on Songsterr ↗</a>
+        </div>
+        <div class="tab-empty-note">Tab files stay on this device and in your own Google Drive.</div>
+      </div>
+      <div class="tab-tracks" data-role="tracks" hidden></div>
+      <div class="tab-scroll" data-role="scroll" hidden><div class="tab-surface" data-role="surface"></div></div>
+    </div>
+    <input type="file" accept="${TAB_ACCEPT}" data-role="file" hidden>
+  `
+  const q = <T extends HTMLElement>(role: string) => container.querySelector<T>(`[data-role="${role}"]`)!
+  const toolbar = q('toolbar'), status = q('status'), empty = q('empty'), tracksEl = q('tracks'), adjustEl = q('adjust')
+  const scroll = q('scroll'), surface = q('surface'), fileInput = q<HTMLInputElement>('file')
+  q<HTMLAnchorElement>('songsterr').href = `https://www.songsterr.com/?pattern=${encodeURIComponent(opts.title.replace(/^YouTube — /, ''))}`
+
+  function setState(next: TabViewState, msg = '') {
+    state = next
+    message = msg
+    container.dataset.state = next
+    render()
+  }
+
+  function render() {
+    empty.hidden = state !== 'empty' && !(state === 'error' && !score)
+    tracksEl.hidden = state !== 'track-select'
+    scroll.hidden = !score || state === 'track-select' || state === 'loading'
+    const showToolbar = !!score && state !== 'track-select' && state !== 'loading'
+    toolbar.hidden = !showToolbar
+    if (showToolbar) {
+      const track = score!.tracks[trackIndex]
+      const conf: SyncConfidence = sheet?.confidence ?? 'none'
+      const badge = state === 'aligning'
+        ? '<span class="tab-badge tab-badge-pending">Syncing…</span>'
+        : `<span class="tab-badge tab-badge-${conf}" data-role="badge" data-confidence="${conf}">${conf === 'none' ? 'Tab tempo' : `Synced · ${CONFIDENCE_LABEL[conf]}`}</span>`
+      toolbar.innerHTML = `
+        <div class="tab-title"><span class="tab-file" title="${esc(sheet?.fileName ?? '')}">${esc(sheet?.fileName ?? 'Tab')}</span><span class="tab-track">${esc(track?.name || `Track ${trackIndex + 1}`)}</span>${badge}</div>
+        <div class="tab-actions">
+          <button type="button" class="tab-btn" data-action="adjust" aria-pressed="${adjustOpen}">Adjust</button>
+          <button type="button" class="tab-btn" data-action="realign" title="Re-run auto-sync. Uses the current loop as the search window">Re-align</button>
+          <button type="button" class="tab-btn" data-action="replace">Replace</button>
+          <button type="button" class="tab-btn tab-btn-danger" data-action="remove">Remove</button>
+        </div>`
+    }
+    let statusHtml = ''
+    if (state === 'loading') statusHtml = '<span class="tab-spinner"></span><span>Reading tab file…</span>'
+    else if (state === 'aligning') statusHtml = `<span class="tab-spinner"></span><span>${alignLabel} ${Math.round(progress * 100)}%</span>`
+    else if (state === 'error') statusHtml = `<span class="tab-error">${esc(message)}</span>${score ? '' : '<button type="button" class="tab-btn" data-action="import">Choose another file</button>'}`
+    status.innerHTML = statusHtml
+    status.hidden = !statusHtml
+    renderAdjust()
+  }
+
+  function fmtOffset(ms: number) { return `${ms >= 0 ? '+' : '−'}${Math.abs(Math.round(ms))} ms` }
+
+  function renderAdjust() {
+    const show = adjustOpen && showToolbarNow()
+    adjustEl.hidden = !show
+    if (!show) return
+    const bar = targetBarIndex()
+    const anchors = sheet?.anchors?.length ?? 0
+    adjustEl.innerHTML = `
+      <div class="tab-adjust-group" role="group" aria-label="Sync offset">
+        <button type="button" class="tab-btn" data-action="nudge" data-delta="-100" aria-label="Earlier 100 ms">−100</button>
+        <button type="button" class="tab-btn" data-action="nudge" data-delta="-10" aria-label="Earlier 10 ms">−10</button>
+        <span class="tab-offset" data-role="offset">Offset ${fmtOffset(sheet?.offsetMs ?? 0)}</span>
+        <button type="button" class="tab-btn" data-action="nudge" data-delta="10" aria-label="Later 10 ms">+10</button>
+        <button type="button" class="tab-btn" data-action="nudge" data-delta="100" aria-label="Later 100 ms">+100</button>
+      </div>
+      <div class="tab-adjust-group">
+        <button type="button" class="tab-btn" data-action="bar-prev" aria-label="Previous bar">‹</button>
+        <button type="button" class="tab-btn tab-btn-primary" data-action="set-bar" data-role="set-bar" title="Pin this bar to the current playback time and re-sync around it">Set bar ${bar + 1} here</button>
+        <button type="button" class="tab-btn" data-action="bar-next" aria-label="Next bar">›</button>
+        <button type="button" class="tab-btn" data-action="clear-anchors" ${anchors ? '' : 'disabled'}>Clear anchors${anchors ? ` (${anchors})` : ''}</button>
+        <button type="button" class="tab-btn" data-action="adjust-done">Done</button>
+      </div>`
+  }
+
+  function showToolbarNow() { return !!score && state !== 'track-select' && state !== 'loading' }
+
+  /** Played-bar index whose synced start is nearest the current playback time. */
+  function cursorBar(): number {
+    const pts = sheet?.syncPoints ?? []
+    if (!pts.length) return 0
+    let best = 0, bestD = Infinity
+    pts.forEach((p, i) => { const d = Math.abs(p.millisecondOffset - lastTimeMs); if (d < bestD) { bestD = d; best = i } })
+    return best
+  }
+
+  function targetBarIndex(): number {
+    const n = Math.max(1, playedBars.length)
+    return Math.max(0, Math.min(n - 1, targetBar ?? cursorBar()))
+  }
+
+  function updateSetBarLabel() {
+    const btn = adjustEl.querySelector('[data-role="set-bar"]')
+    const label = `Set bar ${targetBarIndex() + 1} here`
+    if (btn && btn.textContent !== label) btn.textContent = label
+  }
+
+  /** Played-bar index the cursor is currently inside (for Song Map → tab checks). */
+  function barAtTime(ms: number): number {
+    const pts = sheet?.syncPoints ?? []
+    let idx = 0
+    pts.forEach((p, i) => { if (p.millisecondOffset <= ms + 1) idx = i })
+    return idx
+  }
+
+  function nudge(delta: number) {
+    if (!sheet || !sheet.syncPoints.length) return
+    sheet = { ...sheet, offsetMs: sheet.offsetMs + delta, syncPoints: sheet.syncPoints.map(p => ({ ...p, millisecondOffset: p.millisecondOffset + delta })) }
+    applySyncPoints(sheet.syncPoints)
+    const off = adjustEl.querySelector('[data-role="offset"]')
+    if (off) off.textContent = `Offset ${fmtOffset(sheet.offsetMs)}`
+    if (persistTimer) clearTimeout(persistTimer)
+    persistTimer = setTimeout(() => { persistTimer = null; if (sheet) opts.onChange(sheet) }, 400)
+  }
+
+  async function setBarHere() {
+    if (!sheet || !playedBars.length) return
+    const i = targetBarIndex()
+    targetBar = null
+    const b = playedBars[i]
+    const anchor: TabAnchor = { barIndex: b.barIndex, barOccurence: b.barOccurence, ms: Math.round(lastTimeMs) }
+    const anchors = (sheet.anchors ?? []).filter(a => !(a.barIndex === b.barIndex && a.barOccurence === b.barOccurence))
+    anchors.push(anchor)
+    // Anchors are absolute media times: drop the global offset so it is not applied twice.
+    sheet = { ...sheet, anchors, offsetMs: 0 }
+    await runAlignment(null, 'Re-aligning…')
+  }
+
+  // ---------- file import ----------
+  async function importFile(file: File) {
+    const format = tabFormatFromName(file.name)
+    if (!format) { setState('error', "This file isn't a supported Guitar Pro / MusicXML tab."); return }
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    await openBytes(bytes, format, file.name, undefined)
+  }
+
+  function parse(bytes: Uint8Array): alphaTab.model.Score | null {
+    try { return alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, new alphaTab.Settings()) } catch { return null }
+  }
+
+  /** Open a tab file. With `saved`, apply its sync points; otherwise pick a track and auto-sync. */
+  async function openBytes(bytes: Uint8Array, format: TabFormat, fileName: string, saved: TabSheetMeta | undefined) {
+    setState('loading')
+    const parsed = parse(bytes)
+    if (!parsed || !parsed.tracks.length) {
+      score = null
+      setState('error', "This file isn't a supported Guitar Pro / MusicXML tab.")
+      return
+    }
+    score = parsed
+    fileBytes = bytes
+    fileExt = format
+    const ranked = rankTracks(parsed)
+    if (saved) {
+      sheet = saved
+      trackIndex = Math.min(saved.trackIndex, parsed.tracks.length - 1)
+      await showTrack(trackIndex, false)
+      return
+    }
+    sheet = { version: 1, fileName, format, trackIndex: ranked[0] ?? 0, syncPoints: [], confidence: 'none', offsetMs: 0, anchors: [] }
+    if (ranked.length > 1) { renderTrackPicker(ranked); setState('track-select'); return }
+    await showTrack(ranked[0] ?? 0, true)
+  }
+
+  function renderTrackPicker(ranked: number[]) {
+    const s = score!
+    tracksEl.innerHTML = `
+      <div class="tab-tracks-title">Which part do you want to follow?</div>
+      <div class="tab-track-list" role="radiogroup">
+        ${ranked.map((i, k) => `<label class="tab-track-option"><input type="radio" name="tab-track" value="${i}" ${k === 0 ? 'checked' : ''}><span>${esc(s.tracks[i].name || `Track ${i + 1}`)}</span><small>${s.tracks[i].staves[0]?.tuning?.length ?? 0} strings</small></label>`).join('')}
+      </div>
+      <button type="button" class="tab-btn tab-btn-primary" data-action="use-track">Use this track</button>`
+  }
+
+  // ---------- rendering + sync ----------
+  function ensureApi() {
+    if (api) return api
+    const base = (import.meta as any).env?.BASE_URL ?? '/'
+    api = new alphaTab.AlphaTabApi(surface, {
+      core: { fontDirectory: `${base}font/`, engine: 'svg' },
+      display: { layoutMode: alphaTab.LayoutMode.Page, scale: 0.95 },
+      player: {
+        playerMode: alphaTab.PlayerMode.EnabledExternalMedia,
+        enableCursor: true,
+        enableAnimatedBeatCursor: true,
+        scrollMode: alphaTab.ScrollMode.Continuous,
+        scrollElement: scroll,
+        enableSeekToClick: true,
+      },
+    } as any)
+    const handler: alphaTab.synth.IExternalMediaHandler = {
+      get backingTrackDuration() { return opts.duration * 1000 },
+      get playbackRate() { return opts.player.getRate() },
+      set playbackRate(_v: number) { /* speed is owned by the stem player */ },
+      get masterVolume() { return 1 },
+      set masterVolume(_v: number) { /* volume is owned by the stem mixer */ },
+      seekTo(ms: number) { opts.player.seek(Math.max(0, ms / 1000)) },
+      play() { if (!opts.player.isPlaying()) opts.player.play() },
+      pause() { if (opts.player.isPlaying()) opts.player.pause() },
+    }
+    const attach = () => {
+      const out = api?.player?.output as unknown as alphaTab.synth.IExternalMediaSynthOutput | undefined
+      if (out && 'updatePosition' in out) { out.handler = handler; output = out }
+    }
+    attach()
+    // alphaTab skips rendering while the Tabs page is hidden (width 0); render when it becomes visible.
+    let lastWidth = scroll.clientWidth
+    visibility = new ResizeObserver(() => {
+      const w = scroll.clientWidth
+      if (w > 0 && lastWidth === 0 && api?.score) { try { api.render() } catch {} }
+      lastWidth = w
+    })
+    visibility.observe(scroll)
+    api.playerReady.on(() => { attach(); pushTime(lastTimeMs) })
+    api.midiLoaded.on(() => { attach(); pushTime(lastTimeMs) })
+    return api
+  }
+
+  function applySyncPoints(points: TabSyncPoint[]) {
+    if (!api?.score || !points.length) return
+    api.score.applyFlatSyncPoints(points.map(p => ({ ...p })) as any)
+    api.updateSyncPoints()
+    pushTime(lastTimeMs)
+  }
+
+  async function showTrack(index: number, align: boolean) {
+    if (!score) return
+    trackIndex = index
+    if (sheet) sheet = { ...sheet, trackIndex: index }
+    const lookup = buildTickLookup(score)
+    playedBars = extractPlayedBars(lookup)
+    notes = extractTrackNotes(score, index, lookup, playedBars)
+    const a = ensureApi()
+    const loaded = await new Promise<boolean>(resolve => {
+      const done = () => resolve(true)
+      a.scoreLoaded.on(function once(s: alphaTab.model.Score) {
+        a.scoreLoaded.off(once)
+        for (const st of s.tracks[index].staves) { (st as any).showTablature = true; (st as any).showStandardNotation = false }
+        done()
+      })
+      if (!a.load(fileBytes!, [index])) resolve(false)
+    })
+    if (!loaded) { setState('error', "This file isn't a supported Guitar Pro / MusicXML tab."); return }
+    a.renderTracks([a.score!.tracks[index]])
+    if (!align && sheet?.syncPoints.length) {
+      applySyncPoints(sheet.syncPoints)
+      setState('ready')
+      return
+    }
+    applySyncPoints(provisionalPoints())
+    await runAlignment()
+  }
+
+  /** Before alignment finishes: the tab's own tempo, bar 0 at the first downbeat. */
+  function provisionalPoints(): TabSyncPoint[] {
+    const first = opts.getStructure()?.bars[0]?.start ?? 0
+    return playedBars.map(b => ({ barIndex: b.barIndex, barOccurence: b.barOccurence, barPosition: 0, millisecondOffset: Math.round(first * 1000 + b.startMs) }))
+  }
+
+  function stemSamples(): { samples: Float32Array; sr: number } | null {
+    const buf = opts.getGuitarStem()
+    if (!buf) return null
+    const ch0 = buf.getChannelData(0)
+    const out = new Float32Array(ch0.length)
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c)
+      for (let i = 0; i < d.length; i++) out[i] += d[i] / buf.numberOfChannels
+    }
+    return { samples: out, sr: buf.sampleRate }
+  }
+
+  function startWorker(): Worker {
+    // NOTE: single expression so Vite bundles the worker.
+    return new Worker(new URL('./workers/align-worker.ts', import.meta.url), { type: 'module' })
+  }
+
+  let alignLabel = 'Aligning tab to the guitar stem…'
+  async function runAlignment(windowSec?: [number, number] | null, label = 'Aligning tab to the guitar stem…') {
+    alignLabel = label
+    if (!sheet) return
+    const audio = stemSamples()
+    if (!audio || !playedBars.length || !notes.length) {
+      sheet = { ...sheet, syncPoints: provisionalPoints(), confidence: 'none', alignedAt: new Date().toISOString() }
+      await persist(true)
+      setState('error', "Couldn't auto-sync — following the tab's tempo.")
+      return
+    }
+    progress = 0
+    setState('aligning')
+    worker?.terminate()
+    const w = (worker = startWorker())
+    const structure = opts.getStructure()
+    const anchors: TabAnchor[] = sheet.anchors ?? []
+    try {
+      const result = await new Promise<AlignResult>((resolve, reject) => {
+        w.onmessage = (ev: MessageEvent) => {
+          const m = ev.data
+          if (m.type === 'progress') { progress = m.fraction; if (state === 'aligning') render() }
+          else if (m.type === 'result') resolve(m as AlignResult)
+          else if (m.type === 'error') reject(new Error(m.message))
+        }
+        w.onerror = e => reject(new Error(e.message || 'Alignment worker failed'))
+        w.postMessage({
+          type: 'align',
+          samples: audio.samples,
+          sr: audio.sr,
+          notes,
+          bars: playedBars,
+          downbeats: structure?.bars.map(b => b.start) ?? [],
+          sectionWindowMs: windowSec ? [windowSec[0] * 1000, windowSec[1] * 1000] : null,
+          anchors,
+          offsetMs: sheet!.offsetMs,
+        }, [audio.samples.buffer])
+      })
+      if (destroyed || !sheet) return
+      sheet = { ...sheet, syncPoints: result.syncPoints, confidence: result.confidence, alignedAt: new Date().toISOString() }
+      applySyncPoints(sheet.syncPoints)
+      await persist(true)
+      setState('ready')
+    } catch (e) {
+      console.warn('[tabs] alignment failed', e)
+      if (destroyed || !sheet) return
+      sheet = { ...sheet, syncPoints: provisionalPoints(), confidence: 'none', alignedAt: new Date().toISOString() }
+      applySyncPoints(sheet.syncPoints)
+      await persist(true)
+      setState('error', "Couldn't auto-sync — following the tab's tempo.")
+    } finally {
+      if (worker === w) { w.terminate(); worker = null }
+    }
+  }
+
+  async function persist(withFile: boolean) {
+    if (!sheet) return
+    opts.onChange(sheet)
+    if (!opts.sessionId || !withFile || !fileBytes) return
+    try {
+      const st = await getStorage()
+      await st.saveStemSessionTabFile(opts.sessionId, fileBytes, fileExt)
+    } catch (e) { console.warn('[tabs] could not store tab file locally', e) }
+    try {
+      const { isSignedIn, isSessionInCloud, uploadTabFileToCloud } = await import('../drive')
+      if (isSignedIn() && isSessionInCloud(opts.sessionId)) await uploadTabFileToCloud(opts.sessionId, fileBytes, fileExt)
+    } catch { /* best effort */ }
+  }
+
+  async function removeTab() {
+    if (!confirm('Remove this tab from the session?')) return
+    worker?.terminate(); worker = null
+    if (opts.sessionId) { try { await (await getStorage()).deleteStemSessionTabFile(opts.sessionId) } catch {} }
+    sheet = undefined
+    score = null
+    fileBytes = null
+    playedBars = []
+    notes = []
+    api?.destroy()
+    api = null
+    output = null
+    visibility?.disconnect()
+    visibility = null
+    surface.innerHTML = ''
+    opts.onChange(undefined)
+    setState('empty')
+  }
+
+  function pushTime(ms: number) {
+    lastTimeMs = ms
+    output?.updatePosition(ms)
+  }
+
+  // ---------- events ----------
+  container.addEventListener('click', ev => {
+    const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-action]')
+    if (!btn || !container.contains(btn)) return
+    const action = btn.dataset.action
+    if (action === 'import' || action === 'replace') { fileInput.value = ''; fileInput.click() }
+    else if (action === 'remove') void removeTab()
+    else if (action === 'realign') void runAlignment(opts.getSectionWindow())
+    else if (action === 'adjust') { adjustOpen = !adjustOpen; render() }
+    else if (action === 'adjust-done') { adjustOpen = false; render() }
+    else if (action === 'nudge') nudge(Number(btn.dataset.delta) || 0)
+    else if (action === 'set-bar') void setBarHere()
+    else if (action === 'bar-prev' || action === 'bar-next') { targetBar = targetBarIndex() + (action === 'bar-next' ? 1 : -1); updateSetBarLabel() }
+    else if (action === 'clear-anchors') { if (sheet) { sheet = { ...sheet, anchors: [] }; opts.onChange(sheet); void runAlignment(null) } }
+    else if (action === 'use-track') {
+      const picked = tracksEl.querySelector<HTMLInputElement>('input[name="tab-track"]:checked')
+      void showTrack(Number(picked?.value ?? 0), true)
+    }
+  })
+  fileInput.addEventListener('change', () => { const f = fileInput.files?.[0]; if (f) void importFile(f) })
+  container.addEventListener('dragover', ev => { ev.preventDefault(); container.classList.add('tab-drop') })
+  container.addEventListener('dragleave', () => container.classList.remove('tab-drop'))
+  container.addEventListener('drop', ev => {
+    ev.preventDefault()
+    container.classList.remove('tab-drop')
+    const f = ev.dataTransfer?.files?.[0]
+    if (f) void importFile(f)
+  })
+
+  // Alt+←/→ nudge the sync by ±10 ms while the Tabs page is visible.
+  const keyHandler = (ev: KeyboardEvent) => {
+    if (!ev.altKey || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return
+    if (!container.getClientRects().length || !sheet?.syncPoints.length) return
+    const t = ev.target as HTMLElement | null
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+    ev.preventDefault()
+    nudge(ev.key === 'ArrowRight' ? 10 : -10)
+  }
+  document.addEventListener('keydown', keyHandler)
+
+  // ---------- restore ----------
+  async function restore() {
+    let saved = opts.initial && isValidTabSheet(opts.initial) ? opts.initial : undefined
+    let file: { bytes: Uint8Array; ext: string } | null = null
+    if (opts.sessionId) {
+      try { file = await (await getStorage()).loadStemSessionTabFile(opts.sessionId) } catch {}
+      if (!saved || !file) {
+        try {
+          const { isSignedIn, isSessionInCloud, loadTabSheetFromCloud, downloadTabFileFromCloud } = await import('../drive')
+          if (isSignedIn() && isSessionInCloud(opts.sessionId)) {
+            if (!saved) saved = (await loadTabSheetFromCloud(opts.sessionId)) ?? undefined
+            if (saved && !file) {
+              file = await downloadTabFileFromCloud(opts.sessionId)
+              if (file) await (await getStorage()).saveStemSessionTabFile(opts.sessionId, file.bytes, file.ext).catch(() => {})
+              if (saved) opts.onChange(saved)
+            }
+          }
+        } catch { /* offline / signed out */ }
+      }
+    }
+    if (destroyed) return
+    if (saved && file) await openBytes(file.bytes, (tabFormatFromName(`x.${file.ext}`) ?? saved.format), saved.fileName, saved)
+    else setState('empty')
+  }
+
+  setState('empty')
+  void restore()
+
+  return {
+    setTime(sec: number) {
+      pushTime(sec * 1000)
+      if (adjustOpen && targetBar === null) updateSetBarLabel()
+    },
+    setPlaying(playing: boolean) {
+      if (!api || !output) return
+      try { if (playing) api.play(); else api.pause() } catch {}
+    },
+    setRate(rate: number) { if (api) api.playbackSpeed = rate },
+    scrollToTime(sec: number) {
+      pushTime(sec * 1000)
+      try { api?.scrollToCursor() } catch {}
+    },
+    getState: () => state,
+    getCursorBar: () => barAtTime(lastTimeMs),
+    /** Debug/test hook: underlying alphaTab API. */
+    get api() { return api },
+    destroy() {
+      destroyed = true
+      document.removeEventListener('keydown', keyHandler)
+      if (persistTimer) { clearTimeout(persistTimer); if (sheet) opts.onChange(sheet) }
+      visibility?.disconnect()
+      worker?.terminate()
+      worker = null
+      try { api?.destroy() } catch {}
+      api = null
+      container.innerHTML = ''
+    },
+  }
+}

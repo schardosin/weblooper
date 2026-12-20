@@ -21,6 +21,7 @@ import * as drive from './client'
 import type { StemSessionMeta } from '../stems/persistence'
 import type { SongStructure } from '../structure/types'
 import { isValidStructure } from '../structure/model'
+import { isValidTabSheet, type TabSheetMeta } from '../tabs/types'
 
 export interface CloudSession extends StemSessionMeta {
   /** Google Drive folder ID for this session */
@@ -678,6 +679,78 @@ export async function loadSongStructureFromCloud(sessionId: string): Promise<Son
   }
 }
 
+// ---------- Imported tabs (Guitar Pro / MusicXML) ----------
+// The tab file is stored as `tab.<ext>` in the user's own session folder — never a
+// .webm, so downloadStemSession keeps loading only stems. Nothing is shared.
+
+async function sessionFolderId(sessionId: string): Promise<string | null> {
+  let session = manifestCache?.sessions.find(s => s.id === sessionId)
+  if (!session) {
+    await fetchCloudSessions()
+    session = manifestCache?.sessions.find(s => s.id === sessionId)
+  }
+  return session?.driveFolderId || null
+}
+
+async function findTabFiles(token: string, folderId: string) {
+  return drive.listFiles(token, `'${folderId}' in parents and name contains 'tab.' and trashed = false`)
+    .then(files => files.filter((f: any) => /^tab\.[a-z0-9]+$/i.test(f.name)))
+}
+
+/** Upsert `tab.<ext>` into the session's Drive folder. Returns false when not possible. */
+export async function uploadTabFileToCloud(sessionId: string, bytes: Uint8Array, ext: string): Promise<boolean> {
+  if (!isSignedIn()) return false
+  try {
+    const token = await getValidToken()
+    const folderId = await sessionFolderId(sessionId)
+    if (!folderId) return false
+    const name = `tab.${ext.toLowerCase().replace(/[^a-z0-9]/g, '') || 'gp'}`
+    const data = bytes.slice().buffer as ArrayBuffer
+    const existing = await findTabFiles(token, folderId)
+    for (const f of existing) if (f.name !== name) await drive.tryDeleteFile(token, f.id)
+    const same = existing.find((f: any) => f.name === name)
+    if (same) await drive.updateFile(token, same.id, data, 'application/octet-stream')
+    else await drive.uploadFile(token, name, data, 'application/octet-stream', folderId)
+    return true
+  } catch (err) {
+    console.warn('[drive-sync] uploadTabFileToCloud failed', err)
+    return false
+  }
+}
+
+export async function downloadTabFileFromCloud(sessionId: string): Promise<{ bytes: Uint8Array; ext: string } | null> {
+  if (!isSignedIn()) return null
+  try {
+    const token = await getValidToken()
+    const folderId = await sessionFolderId(sessionId)
+    if (!folderId) return null
+    const [file] = await findTabFiles(token, folderId)
+    if (!file) return null
+    const buf = await drive.downloadFile(token, file.id)
+    return { bytes: new Uint8Array(buf), ext: String(file.name).slice(4) }
+  } catch (err) {
+    console.warn('[drive-sync] downloadTabFileFromCloud failed', err)
+    return null
+  }
+}
+
+/** Read `tabSheet` (track + sync points) from the session's meta.json. */
+export async function loadTabSheetFromCloud(sessionId: string): Promise<TabSheetMeta | null> {
+  if (!isSignedIn()) return null
+  try {
+    const token = await getValidToken()
+    const folderId = await sessionFolderId(sessionId)
+    if (!folderId) return null
+    const metaFiles = await drive.listFiles(token, `'${folderId}' in parents and name = 'meta.json' and trashed = false`)
+    if (!metaFiles.length) return null
+    const meta = JSON.parse(await drive.downloadFileAsText(token, metaFiles[0].id))
+    return isValidTabSheet(meta.tabSheet) ? meta.tabSheet : null
+  } catch (err) {
+    console.warn('[drive-sync] loadTabSheetFromCloud failed', err)
+    return null
+  }
+}
+
 /**
  * Create (or overwrite) a ready-to-run Colab notebook inside the given session's
  * Drive folder, with SESSION_FOLDER_ID already filled in from the weblooper context.
@@ -801,6 +874,7 @@ export async function updateCloudStemMeta(
       if (updatedSession.stemMix) metaPayload.stemMix = updatedSession.stemMix
       if (updatedSession.lyricTrack) metaPayload.lyricTrack = updatedSession.lyricTrack
       if (updatedSession.songStructure) metaPayload.songStructure = updatedSession.songStructure
+      if (updatedSession.tabSheet) metaPayload.tabSheet = updatedSession.tabSheet
       const metaJson = JSON.stringify(metaPayload, null, 2)
       const existingMeta = await drive.findFileByName(token, 'meta.json', session.driveFolderId)
       if (existingMeta?.id) {

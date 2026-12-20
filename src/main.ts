@@ -3817,6 +3817,9 @@ class WebLooper {
           <!-- Lyrics + Chords Panel (real implementation starting point) -->
           <div id="real-lyrics-panel" class="mb-4"></div>
 
+          <!-- Imported Guitar Pro / MusicXML tab, synced to the guitar stem -->
+          <div id="real-tab-panel"></div>
+
           <!-- Timeline with draggable loop handles -->
           <div id="stem-timeline-real" class="timeline w-full"></div>
           <div id="stem-timeline-labels" class="timeline-time-labels">
@@ -3965,6 +3968,8 @@ class WebLooper {
     let structure: import('./structure/types').SongStructure | undefined =
       sessionMeta?.songStructure && structureModel.isValidStructure(sessionMeta.songStructure) ? structureModel.alignSectionsToBars(sessionMeta.songStructure) : undefined
     let songMap: import('./structure/song-map').SongMapHandle | null = null
+    // Declared early: speed/time handlers reference it before the Tabs page mounts.
+    let tabView: import('./tabs/tab-view').TabViewHandle | null = null
     const snapMode = (): import('./structure/types').SnapMode =>
       structure?.bars.length && songMap ? songMap.getSnap() : 'off'
     const snapT = (t: number) => (structure ? structureModel.snapTime(t, structure, snapMode()) : t)
@@ -4104,6 +4109,7 @@ class WebLooper {
         stemPlayer.play()
       }
       renderStemPresets()
+      tabView?.scrollToTime(loopStart)
     }
 
     function saveStemPreset() {
@@ -4339,6 +4345,7 @@ class WebLooper {
       stemPlayer.seek(loopStart)
       if (wasPlaying && !stemPlayer.isCurrentlyPlaying()) stemPlayer.play()
       renderStemPresets()
+      tabView?.scrollToTime(loopStart)
     }
     const songMapEl = document.getElementById('stem-songmap')
     if (songMapEl) {
@@ -4546,6 +4553,7 @@ class WebLooper {
       currentRate = stemPlayer.getCurrentPlaybackRate()
       speedLabel.value = currentRate.toFixed(2)
       songMap?.setRate(currentRate)
+      tabView?.setRate(currentRate)
       speedChips.querySelectorAll('button').forEach(btn => {
         const v = parseFloat(btn.textContent!.replace('×', ''))
         btn.classList.toggle('active', Math.abs(v - currentRate) < 0.01)
@@ -4995,6 +5003,40 @@ class WebLooper {
       }
     })
 
+    // ---------- Tabs (Guitar Pro / MusicXML synced to the guitar stem) ----------
+    const tabContainer = document.getElementById('real-tab-panel')
+    if (tabContainer) {
+      const { mountTabView } = await import('./tabs/tab-view')
+      tabView = mountTabView({
+        container: tabContainer,
+        sessionId: sessionMeta?.id,
+        title: decoded.fileName,
+        duration: decoded.duration,
+        getGuitarStem: () => (realStems.find(s => /guitar/i.test(s.name)) ?? realStems.find(s => /other/i.test(s.name)) ?? realStems[0])?.buffer ?? null,
+        getStructure: () => structure,
+        getSectionWindow: () => (isLooping ? [loopStart, loopEnd] : null),
+        player: {
+          play: () => stemPlayer.play(),
+          pause: () => stemPlayer.pause(),
+          seek: (sec: number) => stemPlayer.seek(sec),
+          getRate: () => currentRate,
+          isPlaying: () => stemPlayer.isCurrentlyPlaying(),
+          getTime: () => stemPlayer.getCurrentTime(),
+        },
+        initial: sessionMeta?.tabSheet,
+        onChange: (sheet) => {
+          if (sessionMeta) sessionMeta.tabSheet = sheet
+          if (!sessionMeta?.id) return
+          import('./stems').then(({ updateStemSessionTabSheet }) => updateStemSessionTabSheet(sessionMeta.id, sheet)).catch(() => {})
+          import('./drive').then(({ isSignedIn, isSessionInCloud, updateCloudStemMeta }) => {
+            if (isSignedIn() && isSessionInCloud(sessionMeta.id)) updateCloudStemMeta(sessionMeta.id, { tabSheet: sheet }).catch(() => {})
+          }).catch(() => {})
+        },
+      })
+      tabView.setRate(currentRate)
+      ;(window as any).__weblooperTabView = tabView
+    }
+
     // If a lyric track already exists for this session, load it
     if (sessionMeta?.lyricTrack) {
       lyricPanel.setTrack(sessionMeta.lyricTrack)
@@ -5029,6 +5071,7 @@ class WebLooper {
         // Feed time to the real lyrics panel
         lyricPanel?.setCurrentTime(t)
         songMap?.setTime(t)
+        tabView?.setTime(t)
         if (barCounterEl) {
           const pos = structure ? structureModel.barAt(t, structure) : null
           const text = pos ? `Bar ${pos.bar} · Beat ${pos.beat}` : ''
@@ -5054,6 +5097,7 @@ class WebLooper {
       }
 
       if (ev.type === 'play' || ev.type === 'pause') {
+        tabView?.setPlaying(ev.type === 'play')
         playLabel.textContent = stemPlayer.isCurrentlyPlaying() ? 'PAUSE' : 'PLAY'
       }
 
@@ -5127,6 +5171,7 @@ class WebLooper {
           stemPlayer.restart()
           break
         case 'arrowleft':
+          if (ev.altKey) break // Alt+← nudges tab sync (Tabs page)
           ev.preventDefault()
           {
             const cur = (window as any).__currentStemTime ?? 0
@@ -5134,6 +5179,7 @@ class WebLooper {
           }
           break
         case 'arrowright':
+          if (ev.altKey) break // Alt+→ nudges tab sync (Tabs page)
           ev.preventDefault()
           {
             const cur = (window as any).__currentStemTime ?? 0
@@ -5223,6 +5269,8 @@ class WebLooper {
       unsub()
       stopAnalysisPolling()
       songMap?.destroy()
+      tabView?.destroy()
+      if ((window as any).__weblooperTabView === tabView) delete (window as any).__weblooperTabView
       stemPlayer.dispose()
       cleanupPracticeLayout()
       stemArea.remove()

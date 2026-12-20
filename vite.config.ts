@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import tailwindcss from 'tailwindcss'
 import autoprefixer from 'autoprefixer'
+import { alphaTab } from '@coderline/alphatab-vite'
 
 // When deploying to GitHub Pages (schardosin.github.io/weblooper),
 // Vite must know the correct base path so assets load from /weblooper/ instead of /
@@ -8,6 +9,9 @@ const isGitHubPages = process.env.GITHUB_PAGES === 'true'
 
 export default defineConfig({
   base: isGitHubPages ? '/weblooper/' : '/',
+
+  // alphaTab (tab rendering): bundles its worker/worklet and copies font/ + soundfont/ into public/.
+  plugins: [alphaTab()],
 
   // Tailwind 3 emits flat, RGB-based CSS usable by Chromium 95.
   css: {

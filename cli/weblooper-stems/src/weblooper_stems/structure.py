@@ -301,6 +301,36 @@ def _run_allinone(stems: dict[str, Path], work: Path) -> Any:
     """Run all-in-one-infer on pre-separated stems, trying the known APIs."""
     errors: list[str] = []
 
+    # 0) all-in-one-infer (allin1_infer) with our stems supplied directly, so it
+    #    never re-separates. multiprocess=False: spawn-based workers on macOS /
+    #    Windows re-import the caller and fail outside a __main__ guard.
+    try:
+        import allin1_infer  # type: ignore
+        import torch
+
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        stems_input = allin1_infer.StemsInput(
+            bass=Path(stems["bass"]), drums=Path(stems["drums"]),
+            other=Path(stems["other"]), vocals=Path(stems["vocals"]),
+            identifier="track",
+        )
+        result = allin1_infer.analyze(
+            stems_input=stems_input,
+            model=ALLINONE_MODEL,
+            device=device,
+            demix_dir=str(work / "demix"),
+            spec_dir=str(work / "spec"),
+            keep_byproducts=True,
+            multiprocess=False,
+        )
+        if isinstance(result, list):
+            result = result[0]
+        return result
+    except ImportError as exc:
+        errors.append(f"import allin1_infer: {exc}")
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"allin1_infer.analyze(stems_input): {exc}")
+
     # 1) Session API (all-in-one-infer fork) with supplied stems.
     for mod_name in ("allin1", "allin1_infer", "all_in_one_infer"):
         try:

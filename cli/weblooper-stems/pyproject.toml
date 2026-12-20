@@ -9,7 +9,11 @@ authors = [{ name = "weblooper" }]
 keywords = ["weblooper", "demucs", "roformer", "stems", "yt-dlp", "music"]
 dependencies = [
   "yt-dlp>=2024.1.0",
-  "audio-separator[gpu]>=0.30",
+  # onnxruntime-gpu has no macOS wheels; BS-RoFormer runs on torch (MPS/CUDA/CPU) either way.
+  "audio-separator[gpu]>=0.30; sys_platform != 'darwin'",
+  "audio-separator[cpu]>=0.30; sys_platform == 'darwin'",
+  # audio-separator imports audioread; librosa>=0.11 no longer installs it.
+  "audioread>=3.0",
   "all-in-one-infer @ git+https://github.com/openmirlab/all-in-one-infer",
   "numpy",
   "torch",

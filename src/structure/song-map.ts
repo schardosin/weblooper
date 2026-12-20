@@ -340,6 +340,7 @@ export function mountSongMap(opts: SongMapOptions): SongMapHandle {
     else if (state === 'ready' || state === 'beats-only') state = 'empty'
     if (!s?.bars.length && snap !== 'off') snap = 'off'
     renderHeader()
+    alignToRuler()
     renderStrip()
     renderStatus()
     drawRuler()
@@ -355,9 +356,32 @@ export function mountSongMap(opts: SongMapOptions): SongMapHandle {
   prevBtn.addEventListener('click', () => step(-1, false))
   nextBtn.addEventListener('click', () => step(1, false))
 
-  const resize = new ResizeObserver(() => { blockLabels(); drawRuler() })
+  const body = container.querySelector<HTMLElement>('.songmap-body')!
+  /**
+   * Make the section strip span exactly the timeline's horizontal extent, so
+   * section edges line up with the bar ruler, loop region and handles below.
+   */
+  function alignToRuler() {
+    if (!opts.ruler) return
+    // Compact landscape puts the strip beside the header; it can't line up there.
+    if (getComputedStyle(container).flexDirection === 'row') {
+      body.style.marginLeft = body.style.width = body.style.flex = ''
+      return
+    }
+    const r = opts.ruler.getBoundingClientRect()
+    const c = container.getBoundingClientRect()
+    if (!r.width || !c.width) return
+    // Offset from the container's content box (its padding already shifts the body).
+    const padLeft = parseFloat(getComputedStyle(container).paddingLeft) || 0
+    body.style.marginLeft = `${Math.round((r.left - c.left - padLeft) * 100) / 100}px`
+    body.style.width = `${Math.round(r.width * 100) / 100}px`
+    body.style.flex = '0 0 auto'
+  }
+
+  const resize = new ResizeObserver(() => { alignToRuler(); blockLabels(); drawRuler() })
   resize.observe(container)
   if (opts.ruler) resize.observe(opts.ruler)
+  alignToRuler()
 
   update()
 

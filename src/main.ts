@@ -3959,7 +3959,7 @@ class WebLooper {
     const { mountSongMap } = await import('./structure/song-map')
     const structureModel = await import('./structure/model')
     let structure: import('./structure/types').SongStructure | undefined =
-      sessionMeta?.songStructure && structureModel.isValidStructure(sessionMeta.songStructure) ? sessionMeta.songStructure : undefined
+      sessionMeta?.songStructure && structureModel.isValidStructure(sessionMeta.songStructure) ? structureModel.alignSectionsToBars(sessionMeta.songStructure) : undefined
     let songMap: import('./structure/song-map').SongMapHandle | null = null
     const snapMode = (): import('./structure/types').SnapMode =>
       structure?.bars.length && songMap ? songMap.getSnap() : 'off'
@@ -4360,7 +4360,7 @@ class WebLooper {
     /** Apply a new structure; Beat This! previews never replace a full analysis. */
     async function applyStructure(next: import('./structure/types').SongStructure, opts: { upload: boolean }) {
       if (next.source === 'beat-this' && structure && structure.source !== 'beat-this') return
-      structure = next
+      structure = structureModel.alignSectionsToBars(next)
       if (sessionMeta) sessionMeta.songStructure = next
       if (sessionMeta?.id) {
         const { updateStemSessionStructure } = await import('./stems')

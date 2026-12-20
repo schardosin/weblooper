@@ -308,6 +308,34 @@ export function nudgeByUnit(t: number, s: SongStructure, mode: SnapMode, dir: 1 
   return clamp(target, 0, s.duration)
 }
 
+/**
+ * Snap section edges onto the nearest bar line (within half a bar), so the
+ * section strip, bar ruler and section loops line up exactly. Contiguous
+ * sections stay contiguous; sections that would collapse keep their times.
+ */
+export function alignSectionsToBars(s: SongStructure): SongStructure {
+  const grid = barBoundaries(s)
+  if (grid.length < 2 || !s.sections.length) return s
+  const snap = (t: number) => {
+    const i = nearestIndex(grid, t)
+    const barLen = (grid[Math.min(i + 1, grid.length - 1)] - grid[Math.max(i - 1, 0)]) / 2 || Infinity
+    return Math.abs(grid[i] - t) <= barLen / 2 ? { t: grid[i], idx: i } : { t, idx: -1 }
+  }
+  const sections = s.sections.map(sec => {
+    const a = snap(sec.start)
+    const b = snap(sec.end)
+    if (b.t - a.t <= EPS) return sec
+    return {
+      ...sec,
+      start: a.t,
+      end: b.t,
+      startBar: a.idx >= 0 ? Math.min(a.idx + 1, s.bars.length) : sec.startBar,
+      endBar: b.idx >= 0 ? Math.max(a.idx >= 0 ? a.idx + 1 : sec.startBar, b.idx) : sec.endBar,
+    }
+  })
+  return { ...s, sections }
+}
+
 /** Runtime guard for SongStructure data coming from Drive or localStorage. */
 export function isValidStructure(x: unknown): x is SongStructure {
   if (!x || typeof x !== 'object') return false

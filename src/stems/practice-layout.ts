@@ -24,6 +24,23 @@ export function mountStemPracticeLayout(area: HTMLElement): () => void {
 
   header.classList.add('stem-practice-header')
   timelineGroup.className = 'stem-practice-timeline'
+  // Set start / Set end move into the Loop Region labels so the timeline row
+  // (and the Song Map above it) can use the full width.
+  const setStart = get('stem-set-start-real')
+  const setEnd = get('stem-set-end-real')
+  const setRow = setStart.parentElement!.parentElement!
+  const placeSetButton = (btn: HTMLElement, inputId: string, label: string) => {
+    // Same row and size as the −1 / +1 bar buttons, after them.
+    const row = get(inputId).parentElement!
+    btn.className = 'nudge-btn stem-practice-set-btn'
+    btn.textContent = 'Set'
+    btn.setAttribute('aria-label', label)
+    btn.title = `${label} at the current time (${inputId === 'stem-start-input' ? '[' : ']'})`
+    row.append(btn)
+  }
+  placeSetButton(setStart, 'stem-start-input', 'Set start')
+  placeSetButton(setEnd, 'stem-end-input', 'Set end')
+  setRow.remove()
   loopPanel.className = 'stem-practice-loop-panel'
   loopsPanel.className = 'stem-practice-loops-panel'
   speed.classList.add('stem-practice-speed')

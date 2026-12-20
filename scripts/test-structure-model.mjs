@@ -176,3 +176,15 @@ test('isValidStructure rejects garbage and accepts valid', () => {
 })
 
 console.log(`\n${passed} structure-model tests passed`)
+
+{
+  const { fromAllInOne, alignSectionsToBars } = await import('../src/structure/model.ts')
+  const assertA = (await import('node:assert/strict')).default
+  const beats = Array.from({ length: 64 }, (_, i) => i * 0.5)
+  const s = fromAllInOne({ beats, downbeats: beats.filter((_, i) => i % 4 === 0),
+    segments: [{ label: 'intro', start: 0.3, end: 8.4 }, { label: 'solo', start: 8.4, end: 15.7 }, { label: 'outro', start: 15.7, end: 32 }] }, 32)
+  const a = alignSectionsToBars(s)
+  assertA.deepEqual(a.sections.map(x => [x.start, x.end]), [[0, 8], [8, 16], [16, 32]])
+  assertA.deepEqual(a.sections.map(x => [x.startBar, x.endBar]), [[1, 4], [5, 8], [9, 16]])
+  console.log('  ✓ aligns section edges to bar lines')
+}

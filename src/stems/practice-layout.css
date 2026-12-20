@@ -377,3 +377,15 @@ html.stem-practice-open, .stem-practice-open body { overflow: hidden; }
   #stem-page-player .stem-practice-cards-compact .preset-item { width: 52px; height: 50px; flex-basis: 52px; }
   #stem-page-player .stem-practice-loop-cards { padding: 2px; }
 }
+/* Timeline row is full width: Set start / Set end sit in the Loop Region rows. */
+#stem-page-player .stem-practice-timeline { display: block !important; padding-left: 14px; padding-right: 14px; }
+#stem-page-player .stem-practice-timeline .timeline-time-labels { grid-column: auto; grid-row: auto; margin: 4px 0 0; }
+#stem-page-player .stem-practice-timeline .timeline-time-labels > div { display: block !important; }
+.stem-practice-loop-panel .stem-practice-set-btn { margin-left: auto; padding-left: 10px; padding-right: 10px; color: #d4d4d8; font-weight: 600; }
+@media (max-width: 700px) {
+  #stem-page-player .stem-practice-timeline { padding-left: 10px; padding-right: 10px; }
+  .stem-practice-loop-panel .stem-practice-set-btn { padding-left: 6px; padding-right: 6px; }
+}
+@media (max-height: 600px) and (min-width: 701px) {
+  #stem-page-player .stem-practice-timeline { padding-left: 10px; padding-right: 10px; }
+}

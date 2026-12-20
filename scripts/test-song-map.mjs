@@ -176,9 +176,17 @@ try {
         // Short landscape puts the snap/section controls beside the strip.
         fullWidth: strip.width > timeline.width * (innerHeight <= 600 ? 0.6 : 0.9) && strip.height > 0,
         controls,
+        // Section edges sit exactly over the matching time on the bar ruler / timeline.
+        aligned: getComputedStyle(document.querySelector('#stem-songmap')).flexDirection === 'row' || [...document.querySelectorAll('.songmap-block')].every((el, i, all) => {
+          const r = el.getBoundingClientRect()
+          const starts = [0, 8, 24, 32, 40, 48, 56], ends = [8, 24, 32, 40, 48, 56, 64]
+          const x = t => timeline.left + (t / 64) * timeline.width
+          return Math.abs(r.left - x(starts[i])) <= 1 && Math.abs(r.right - x(ends[i])) <= 1
+        }),
       }
     })
-    assert.deepEqual(fit, { noScroll: true, blocks: 7, fullWidth: true, controls: true }, `${width}x${height}: Song Map fits`)
+    if (!fit.aligned) console.log(await page.evaluate(() => ({ tl: document.querySelector('#stem-timeline-real').getBoundingClientRect().toJSON(), blocks: [...document.querySelectorAll('.songmap-block')].map(e => [e.getBoundingClientRect().left, e.getBoundingClientRect().right]) })))
+    assert.deepEqual(fit, { noScroll: true, blocks: 7, fullWidth: true, controls: true, aligned: true }, `${width}x${height}: Song Map fits and lines up with the bars`)
     if (width <= 400) {
       const compact = await page.locator('.songmap-block-compact').count()
       assert(compact > 0, `${width}x${height}: narrow blocks use compact labels`)

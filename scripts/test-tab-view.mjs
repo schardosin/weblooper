@@ -80,8 +80,34 @@ try {
   assert.equal(await tabState(), 'empty')
   assert(await page.getByRole('button', { name: 'Import Guitar Pro / MusicXML' }).isVisible())
   assert.match(await page.locator('#real-tab-panel').textContent(), /stay on this device and in your own Google Drive/)
-  assert.match(await page.locator('#real-tab-panel a').getAttribute('href'), /^https:\/\/www\.songsterr\.com\/\?pattern=Tab%20view%20test$/)
-  console.log('PASS empty state with import button, privacy note and Songsterr search link')
+  // Find a tab online: Ultimate Guitar (Guitar Pro only) + GProTab links, pre-filled with the song and following the search field.
+  const findQ = page.getByRole('searchbox', { name: 'Song to search for' })
+  assert.equal(await findQ.inputValue(), 'Tab view test')
+  const ugLink = page.locator('#real-tab-panel [data-role="ultimate-guitar"]')
+  const gpLink = page.locator('#real-tab-panel [data-role="gprotab"]')
+  assert.equal(await ugLink.getAttribute('href'), 'https://www.ultimate-guitar.com/search.php?search_type=title&value=Tab%20view%20test&type=500')
+  assert.equal(await ugLink.textContent(), 'Search Ultimate Guitar ↗')
+  for (const link of [ugLink, gpLink]) {
+    assert.equal(await link.getAttribute('target'), '_blank')
+    assert.match(await link.getAttribute('rel'), /noopener/)
+  }
+  assert.equal(await gpLink.getAttribute('href'), 'https://gprotab.net/en/search?type=song&q=Tab%20view%20test')
+  assert.equal(await page.locator('#real-tab-panel [data-role="songsterr"]').count(), 0, 'no Songsterr link')
+  await findQ.fill('Metallica Fade to Black')
+  assert.equal(await ugLink.getAttribute('href'), 'https://www.ultimate-guitar.com/search.php?search_type=title&value=Metallica%20Fade%20to%20Black&type=500')
+  assert.equal(await gpLink.getAttribute('href'), 'https://gprotab.net/en/search?type=song&q=Metallica%20Fade%20to%20Black')
+  // Enter opens Ultimate Guitar in a new tab (stubbed: no network).
+  await page.context().route('https://www.ultimate-guitar.com/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>stub</title>' }))
+  const [popup] = await Promise.all([page.waitForEvent('popup'), findQ.press('Enter')])
+  assert.equal(popup.url(), 'https://www.ultimate-guitar.com/search.php?search_type=title&value=Metallica%20Fade%20to%20Black&type=500')
+  await popup.close()
+  assert.equal(await tabState(), 'empty', 'searching does not change the tab view')
+  const titles = await page.evaluate(async () => {
+    const { tabSearchQuery } = await import('/src/tabs/tab-view.ts')
+    return ['YouTube — Metallica - Fade To Black (Official Music Video)', 'Pink_Floyd - Time [Remastered 2011].mp3', 'Song.flac'].map(tabSearchQuery)
+  })
+  assert.deepEqual(titles, ['Metallica - Fade To Black', 'Pink Floyd - Time', 'Song'])
+  console.log('PASS empty state: import button, privacy note, and Ultimate Guitar / GProTab search from the song title')
 
   // Unsupported file → error with "Choose another file".
   await page.setInputFiles('#real-tab-panel input[type=file]', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })

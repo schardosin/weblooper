@@ -83,6 +83,20 @@ const CONFIDENCE_HINT: Record<SyncConfidence, string> = {
   none: 'Not auto-synced: the cursor follows the tab’s own tempo.',
 }
 
+/** Song name to search tab sites for: file/video title without extension, "YouTube — " prefix or video tags. */
+export function tabSearchQuery(title: string): string {
+  return title
+    .replace(/^YouTube — /, '')
+    .replace(/\.(mp3|wav|flac|m4a|aac|ogg|opus|webm|mp4|aiff?)$/i, '')
+    .replace(/[([][^)\]]*(official|video|audio|lyrics?|visuali[sz]er|remaster(ed)?|hd|4k|live)[^)\]]*[)\]]/gi, '')
+    .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+export const gprotabSearchUrl = (q: string) => `https://gprotab.net/en/search?type=song&q=${encodeURIComponent(q)}`
+/** Ultimate Guitar title search filtered to Guitar Pro files (type=500). */
+export const ultimateGuitarSearchUrl = (q: string) => `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(q)}&type=500`
+
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 }
@@ -143,8 +157,16 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
         <div class="tab-empty-text">Import a Guitar Pro (.gp, .gp3–.gp7, .gpx) or MusicXML file. It is synced automatically to the guitar stem.</div>
         <div class="tab-empty-actions">
           <button type="button" class="tab-btn tab-btn-primary" data-action="import">Import Guitar Pro / MusicXML</button>
-          <a class="tab-link" data-role="songsterr" target="_blank" rel="noopener noreferrer">Find tabs on Songsterr ↗</a>
         </div>
+        <form class="tab-find" data-role="find" role="search" aria-label="Find a tab online">
+          <div class="tab-find-label">Find a Guitar Pro file online</div>
+          <div class="tab-find-row">
+            <input type="search" class="tab-find-input" data-role="find-q" aria-label="Song to search for" placeholder="Artist or song" autocomplete="off" enterkeyhint="search">
+            <a class="tab-btn tab-find-go" data-role="ultimate-guitar" target="_blank" rel="noopener noreferrer" title="Community Guitar Pro tabs with ratings (free account needed to download)">Search Ultimate Guitar ↗</a>
+            <a class="tab-link" data-role="gprotab" target="_blank" rel="noopener noreferrer" title="Free Guitar Pro files, no account needed">GProTab ↗</a>
+          </div>
+          <div class="tab-find-hint">Opens in a new tab. Download the Guitar Pro file there (Ultimate Guitar needs a free account), then drop it here or use Import. For personal practice only.</div>
+        </form>
         <div class="tab-empty-note">Tab files stay on this device and in your own Google Drive.</div>
       </div>
       <div class="tab-tracks" data-role="tracks" hidden></div>
@@ -185,7 +207,17 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     else highwayEl.querySelector<HTMLElement>('.tab-focus-open')?.focus()
   }
   const effectiveDisplay = (): TabDisplay => (fallback2d ? '2d' : display)
-  q<HTMLAnchorElement>('songsterr').href = `https://www.songsterr.com/?pattern=${encodeURIComponent(opts.title.replace(/^YouTube — /, ''))}`
+  const findQ = q<HTMLInputElement>('find-q'), ugLink = q<HTMLAnchorElement>('ultimate-guitar'), gprotabLink = q<HTMLAnchorElement>('gprotab')
+  const updateFindLinks = () => {
+    const query = findQ.value.trim() || tabSearchQuery(opts.title)
+    ugLink.href = ultimateGuitarSearchUrl(query)
+    gprotabLink.href = gprotabSearchUrl(query)
+  }
+  findQ.value = tabSearchQuery(opts.title)
+  updateFindLinks()
+  findQ.addEventListener('input', updateFindLinks)
+  // Enter in the search field opens Ultimate Guitar (a real link click, so popup blockers allow it).
+  q('find').addEventListener('submit', ev => { ev.preventDefault(); updateFindLinks(); ugLink.click() })
 
   function setState(next: TabViewState, msg = '') {
     state = next

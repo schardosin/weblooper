@@ -31,6 +31,14 @@
 .tab-empty-note { font-size: 11px; color: #71717a; }
 .tab-link { font-size: 12px; color: #34d399; }
 .tab-link:hover { text-decoration: underline; }
+/* Empty state: search tab sites for this song (opens a new tab; nothing is fetched by WebLooper). */
+.tab-find { width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 10px; border-top: 1px solid #27272a; }
+.tab-find-label { font-size: 12px; font-weight: 600; color: #d4d4d8; }
+.tab-find-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tab-find-input { flex: 1; min-width: 0; min-height: 32px; padding: 4px 10px; border-radius: 10px; border: 1px solid #3f3f46; background: #09090b; color: #f4f4f5; font-size: 13px; }
+.tab-find-input:focus { outline: 2px solid #10b981; outline-offset: 0; border-color: #10b981; }
+.tab-find-go { display: inline-flex; align-items: center; text-decoration: none; }
+.tab-find-hint { font-size: 11px; color: #71717a; }
 .tab-tracks { margin: auto; display: flex; flex-direction: column; gap: 10px; align-items: stretch; width: min(420px, 100%); max-height: 100%; overflow: auto; }
 .tab-tracks-title { font-weight: 600; text-align: center; }
 .tab-track-list { display: flex; flex-direction: column; gap: 6px; }
@@ -109,4 +117,21 @@
 @media (max-width: 480px), (max-height: 420px) {
   .tab-focus-btn { min-height: 42px; padding: 6px 12px; font-size: 13px; }
   .tab-focus-play { min-width: 104px; }
+}
+
+@media (max-width: 480px) {
+  .tab-find-row { flex-wrap: wrap; }
+  .tab-find-input { flex-basis: 100%; }
+}
+@media (max-height: 600px) {
+  .tab-find { gap: 4px; padding-top: 6px; margin-top: 0; }
+  .tab-find-hint, .tab-find-label { display: none; }
+}
+/* The empty state never overflows its page: it scrolls inside the tab body, and short phones drop the extra text. */
+.tab-empty { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+.tab-body { overflow: hidden; }
+@media (max-height: 700px) and (max-width: 700px) {
+  .tab-empty { gap: 6px; padding: 4px; }
+  .tab-empty-text, .tab-find-hint, .tab-find-label { display: none; }
+  .tab-find { padding-top: 6px; margin-top: 0; }
 }

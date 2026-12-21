@@ -105,11 +105,24 @@ export function createController(song: LoadedSong, initialView: PracticeView, on
     session.sectionLabel.value = songMap.current?.getSelectionLabel() ?? null
   })
 
+  /** Looping with the playhead outside the loop (e.g. a reopened song at 0:00): start at the loop start. */
+  const enterLoop = () => {
+    const p = pb()
+    if (!p || !session.isLooping.value) return
+    const t = p.getTime(), s = session.loopStart.value, e = session.loopEnd.value
+    if (t < s - 0.05 || t >= e - 0.05) p.seek(s)
+  }
+
   const ctl: PracticeController = {
     song, session, playback, view, views: availableViews(song), wide, overlayOpen, inspectorVisible, shortcutsOpen, videoPitch, songMap, hooks, disabledViews,
     time,
-    toggle: () => pb()?.toggle(),
-    play: () => pb()?.play(),
+    toggle: () => {
+      const p = pb()
+      if (!p) return
+      if (p.playing.value) p.pause()
+      else { enterLoop(); p.play() }
+    },
+    play: () => { enterLoop(); pb()?.play() },
     pause: () => pb()?.pause(),
     restart: () => pb()?.restart(),
     seek: t => pb()?.seek(Math.max(0, Math.min(t, session.duration.value))),

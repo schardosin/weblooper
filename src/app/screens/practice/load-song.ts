@@ -117,6 +117,8 @@ async function loadStems(id: string, onProgress?: (message: string, fraction?: n
   player.setIsLooping(session.isLooping.value)
   await player.setPlaybackRate(session.rate.value, { immediate: true })
   if (session.pitch.value !== 0) await player.setPitch(session.pitch.value, { immediate: true })
+  // Reopened with a loop on: put the playhead at the loop start (as if the section was just tapped).
+  if (session.isLooping.value) player.seek(session.loopStart.value)
   const playback = createStemPlayback(player)
 
   // Persist the same shape as before on every change; presets also go to the session meta (and Drive).

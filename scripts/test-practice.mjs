@@ -285,6 +285,38 @@ try {
   await page.waitForSelector('[data-screen=library]')
   pass('reload reopens #/song/<id>/<view> with the same loop; ‹ Library goes back; browser Back returns to the song')
 
+  // ---------- Regression: leave a song with a section looping, come back, press Play ----------
+  // It used to play from 0:00 even though the section still showed as selected.
+  await openStem({ persist: true })
+  await ctlEval(c => { c.selectRange(1, 2); c.pause(); c.seek(1.5) })
+  await page.waitForTimeout(350) // state saved
+  await page.locator('[data-action=back-library]').click()
+  await page.waitForSelector('[data-screen=library]')
+  await page.locator(`[data-song-id=${SONG_ID}]`).click()
+  await page.waitForFunction(id => window.__weblooper.practice()?.song.id === id, SONG_ID, { timeout: 20000 })
+  assert.deepEqual(await ctlEval(c => [c.session.loopStart.value, c.session.loopEnd.value, c.session.isLooping.value]), [1, 2, true], 'loop restored')
+  assert.ok(Math.abs((await page.evaluate(() => window.__weblooper.playback().getTime())) - 1) < 0.05, 'reopened with the playhead at the loop start')
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press(' ')
+  await page.waitForFunction(() => window.__weblooper.playback().playing.value)
+  await page.waitForTimeout(300)
+  const tIn = await page.evaluate(() => window.__weblooper.playback().getTime())
+  assert.ok(tIn >= 1 && tIn < 2, `Play after reopening starts inside the loop (${tIn})`)
+  await page.waitForFunction(() => { const t = window.__weblooper.playback().getTime(); return t >= 1.9 || t < 1.2 }, null, { timeout: 3000 })
+  await page.waitForTimeout(400)
+  const tLoop = await page.evaluate(() => window.__weblooper.playback().getTime())
+  assert.ok(tLoop >= 1 && tLoop < 2, `and keeps looping the section (${tLoop})`)
+  // Playhead parked outside the loop (e.g. by a timeline click while paused): Play jumps to the loop start.
+  await page.keyboard.press(' ')
+  await page.waitForFunction(() => !window.__weblooper.playback().playing.value)
+  await ctlEval(c => c.playback.value.seek(0.2))
+  await page.locator('[data-action=play]').click()
+  await page.waitForTimeout(250)
+  const tJump = await page.evaluate(() => window.__weblooper.playback().getTime())
+  assert.ok(tJump >= 1 && tJump < 1.6, `Play with the playhead outside the loop starts at the loop start (${tJump})`)
+  await page.locator('[data-action=play]').click()
+  pass('leaving and reopening a song with a looping section: Play starts in the section and keeps looping it')
+
   // ---------- YouTube song ----------
   await page.evaluate(() => { localStorage.removeItem('weblooper_state_v1') })
   await page.evaluate(() => window.__weblooper.openYouTubeSong('dQw4w9WgXcQ'))

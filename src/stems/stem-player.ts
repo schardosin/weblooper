@@ -53,6 +53,9 @@ export class StemPlayer {
     source: AudioBufferSourceNode | null
     gain: GainNode
   }> = new Map()
+  /** Level meters: one analyser tapped after each stem's gain (read-only, not in the output path). */
+  private analysers: Map<string, AnalyserNode> = new Map()
+  private levelScratch: Float32Array<ArrayBuffer> | null = null
 
   private isPlaying = false
   private startTime = 0 // context time when current playback segment started
@@ -109,6 +112,8 @@ export class StemPlayer {
     // Initialize states
     this.states.clear()
     this.stemNodes.clear()
+    this.analysers.forEach(a => { try { a.disconnect() } catch {} })
+    this.analysers.clear()
 
     stems.forEach(stem => {
       this.states.set(stem.name, {
@@ -122,6 +127,7 @@ export class StemPlayer {
       const gain = this.audioContext.createGain()
       gain.connect(this.masterGain)
       this.stemNodes.set(stem.name, { source: null, gain })
+      this.attachAnalyser(stem.name, gain)
     })
   }
 
@@ -835,8 +841,40 @@ export class StemPlayer {
     if (this.pitchDebounceTimer) clearTimeout(this.pitchDebounceTimer)
     this.stretchCache.clear()
     this.stretchCacheOrder = []
+    this.analysers.forEach(a => { try { a.disconnect() } catch {} })
+    this.analysers.clear()
     try { this.audioContext.close() } catch {}
     this.listeners = []
+  }
+
+  private attachAnalyser(name: string, gain: GainNode) {
+    try {
+      const analyser = this.audioContext.createAnalyser()
+      analyser.fftSize = 1024
+      analyser.smoothingTimeConstant = 0
+      gain.connect(analyser)
+      this.analysers.set(name, analyser)
+    } catch {
+      // Analysers are optional (meters only).
+    }
+  }
+
+  /**
+   * Post-fader RMS level per stem in dBFS (−100 when silent or not playing).
+   * Additive: used by the mixer meters only.
+   */
+  getStemLevels(): Record<string, number> {
+    const out: Record<string, number> = {}
+    for (const [name, analyser] of this.analysers) {
+      if (!this.levelScratch || this.levelScratch.length !== analyser.fftSize) this.levelScratch = new Float32Array(analyser.fftSize)
+      const buf = this.levelScratch
+      analyser.getFloatTimeDomainData(buf)
+      let sum = 0
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i]
+      const rms = Math.sqrt(sum / buf.length)
+      out[name] = rms > 1e-5 ? Math.max(-100, 20 * Math.log10(rms)) : -100
+    }
+    return out
   }
 
   /**
@@ -858,12 +896,15 @@ export class StemPlayer {
       const node = this.stemNodes.get(name)
       try { node?.gain.disconnect() } catch {}
       this.stemNodes.delete(name)
+      try { this.analysers.get(name)?.disconnect() } catch {}
+      this.analysers.delete(name)
     }
     for (const t of add) {
       if (this.stemNodes.has(t.name)) continue
       const gain = this.audioContext.createGain()
       gain.connect(this.masterGain)
       this.stemNodes.set(t.name, { source: null, gain })
+      this.attachAnalyser(t.name, gain)
     }
     this.states = states
     this.originalTracks = next

@@ -1,0 +1,28 @@
+/* Lyrics view: lines scroll inside the view only. */
+.wl-lyrics { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--bg-0); }
+.wl-lyrics--empty { justify-content: center; }
+.wl-lyrics__job { width: min(280px, 80vw); }
+.wl-lyrics__head { display: flex; align-items: center; gap: 12px; padding: 12px 16px 8px; flex: none; min-width: 0; }
+.wl-lyrics__title { font: 600 var(--t-head) var(--font); letter-spacing: -0.01em; }
+.wl-lyrics__meta { flex: 1; min-width: 0; font: var(--t-foot) var(--font); color: var(--label-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-lyrics__lines {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0;
+  padding: 8px max(16px, calc(50% - 360px)) 40vh; scroll-padding: 40%;
+}
+.wl-lyric { margin: 0; }
+.wl-lyric__btn {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'chords time' 'text time'; align-items: baseline; column-gap: 12px;
+  width: 100%; text-align: left; padding: 8px 12px; border-radius: var(--r-2); color: var(--label-2);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.wl-lyric__btn:hover { background: var(--fill-2); color: var(--label); }
+.wl-lyric__text { grid-area: text; font: 500 var(--t-head) var(--font); letter-spacing: -0.01em; }
+.wl-lyric__text.is-blank { color: var(--label-3); }
+.wl-lyric__time { grid-area: time; font: var(--t-cap) var(--mono); color: var(--label-3); }
+.wl-lyric__chords { grid-area: chords; display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 2px; }
+.wl-chord { font: 600 var(--t-cap) var(--mono); color: var(--accent); background: rgba(48, 209, 88, 0.14); padding: 1px 6px; border-radius: var(--r-1); }
+.wl-lyric.is-active .wl-lyric__btn { background: rgba(48, 209, 88, 0.12); color: var(--label); }
+.wl-lyric.is-active .wl-lyric__text { font-weight: 700; }
+.wl-lyrics-edit textarea { font: 14px/1.6 var(--mono); min-height: 40vh; }
+@media (max-width: 699px) { .wl-lyrics__head { padding: 8px 12px 4px; } .wl-lyric__btn { padding: 6px 8px; } }
+@media (prefers-reduced-motion: reduce) { .wl-lyric__btn { transition: none; } }

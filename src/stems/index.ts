@@ -1,7 +1,6 @@
 export * from './types'
 export { StemPlayer } from './stem-player'
 export type { StemTrack, StemState, StemPlayerEvent } from './stem-player'
-export { createStemMixerUI } from './mixer-ui'
 export {
   createBestStemEngine,
   createFallbackStemEngine,

@@ -1,0 +1,75 @@
+/* Mixer: channel strips side by side (rows on phones / narrow portrait). Only the channel area scrolls. */
+.wl-mixer { display: flex; flex-direction: column; min-height: 0; min-width: 0; height: 100%; background: var(--bg-0); }
+.wl-mixer__head { display: flex; align-items: center; gap: 12px; padding: 12px 16px 8px; flex: none; min-width: 0; }
+.wl-mixer__title { font: 600 var(--t-head) var(--font); letter-spacing: -0.01em; }
+.wl-mixer__hint { flex: 1; min-width: 0; font: var(--t-foot) var(--font); color: var(--label-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-mixer__channels { flex: 1; min-height: 0; min-width: 0; display: flex; gap: 8px; padding: 4px 16px 16px; overscroll-behavior: contain; }
+.wl-mixer--strips .wl-mixer__channels { justify-content: safe center; overflow-x: auto; overflow-y: hidden; }
+.wl-mixer--rows .wl-mixer__channels { flex-direction: column; overflow-y: auto; overflow-x: hidden; gap: 6px; padding-top: 0; }
+
+/* Channel strip */
+.wl-ch {
+  --ch: var(--stem-other);
+  flex: 0 0 auto; width: 96px; min-width: 88px; display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 0;
+  padding: 10px 8px; border-radius: var(--r-3); background: var(--bg-2); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.05);
+  transition: opacity var(--dur) var(--ease);
+}
+.wl-ch.is-quiet { opacity: 0.55; }
+.wl-ch__head { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-width: 0; position: relative; }
+.wl-ch__icon {
+  display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 10px;
+  position: relative; color: var(--ch); isolation: isolate;
+}
+.wl-ch__icon::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--ch); opacity: 0.18; z-index: -1; }
+.wl-ch__name { font: 600 var(--t-foot) var(--font); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-ch__more { position: absolute; top: -4px; right: -4px; }
+.wl-ch__body { flex: 1; min-height: 80px; display: flex; align-items: stretch; justify-content: center; gap: 10px; }
+.wl-ch__value { font: 500 var(--t-cap) var(--mono); color: var(--label-2); min-height: 13px; }
+.wl-ch__buttons { display: flex; gap: 6px; }
+
+/* Solo / Mute */
+.wl-sm {
+  width: 32px; height: 32px; border-radius: var(--r-2); background: var(--fill); color: var(--label-2);
+  font: 700 var(--t-foot) var(--font); transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.wl-sm:hover { background: var(--bg-4); color: var(--label); }
+.wl-sm--solo.is-on { background: var(--accent); color: var(--on-accent); }
+.wl-sm--mute.is-on { background: var(--red); color: #fff; }
+
+/* Fader */
+.wl-fader { position: relative; width: 28px; height: 100%; min-height: 72px; cursor: ns-resize; touch-action: none; border-radius: var(--r-1); }
+.wl-fader:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wl-fader__groove { position: absolute; left: 50%; top: 8px; bottom: 8px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--bg-4); overflow: hidden; }
+.wl-fader__fill { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: var(--ch); transform-origin: bottom; transform: scaleY(var(--f)); }
+.wl-fader__zero { position: absolute; left: 4px; right: 4px; height: 1px; background: var(--label-3); bottom: calc(8px + (100% - 16px) * var(--z)); }
+.wl-fader__knob {
+  position: absolute; left: 50%; width: 26px; height: 14px; margin-left: -13px; border-radius: 5px; background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); bottom: calc(8px + (100% - 16px) * var(--f) - 7px);
+}
+.wl-fader--h { width: 100%; height: 28px; min-height: 0; cursor: ew-resize; }
+.wl-fader--h .wl-fader__groove { left: 8px; right: 8px; top: 50%; bottom: auto; width: auto; height: 4px; margin: -2px 0 0; }
+.wl-fader--h .wl-fader__fill { top: 0; width: 100%; height: auto; transform-origin: left; transform: scaleX(var(--f)); }
+.wl-fader--h .wl-fader__zero { top: 6px; bottom: 6px; width: 1px; height: auto; right: auto; left: calc(8px + (100% - 16px) * var(--z)); }
+.wl-fader--h .wl-fader__knob { top: 50%; bottom: auto; width: 14px; height: 24px; margin: -12px 0 0 -7px; left: calc(8px + (100% - 16px) * var(--f)); }
+
+/* Level meter: 6 px, bar scaled with a transform, 1 s peak hold */
+.wl-meter { position: relative; width: 6px; margin: 8px 0; border-radius: 3px; background: var(--bg-3); overflow: hidden; }
+.wl-meter__bar { position: absolute; inset: 0; transform-origin: bottom; transform: scale3d(1, 0, 1); background: var(--accent); will-change: transform; }
+.wl-meter__peak { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; opacity: 0; background: var(--accent); will-change: transform; }
+.wl-meter--h { width: auto; height: 6px; margin: 0; }
+.wl-meter--h .wl-meter__bar { transform-origin: left; transform: scale3d(0, 1, 1); }
+.wl-meter--h .wl-meter__peak { top: 0; bottom: 0; left: 0; right: auto; width: 2px; height: auto; }
+
+/* Rows layout (phones, narrow portrait) */
+.wl-mixer--rows .wl-ch {
+  width: auto; min-width: 0; display: grid; grid-template-columns: minmax(84px, 120px) minmax(0, 1fr) 56px auto; grid-template-rows: auto;
+  align-items: center; gap: 8px; padding: 6px 8px;
+}
+.wl-mixer--rows .wl-ch__head { flex-direction: row; justify-content: flex-start; gap: 8px; }
+.wl-mixer--rows .wl-ch__icon { width: 28px; height: 28px; flex: none; }
+.wl-mixer--rows .wl-ch__more { position: static; margin-left: auto; }
+.wl-mixer--rows .wl-ch__body { min-height: 0; flex-direction: column; gap: 2px; }
+.wl-mixer--rows .wl-ch__value { text-align: right; }
+@media (max-width: 699px) { .wl-mixer__hint { display: none; } .wl-mixer__head { padding: 8px 12px 6px; } .wl-mixer__channels { padding: 0 12px 12px; } }
+@media (max-height: 600px) { .wl-mixer__hint { display: none; } .wl-mixer__head { padding-top: 6px; padding-bottom: 4px; } .wl-ch { padding: 6px; gap: 4px; } .wl-ch__body { min-height: 48px; } .wl-fader { min-height: 48px; } }
+@media (prefers-reduced-motion: reduce) { .wl-ch, .wl-sm { transition: none; } }

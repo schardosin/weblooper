@@ -4,26 +4,33 @@
 
 > **[Try it live](https://schardosin.github.io/weblooper/)** — no install, runs entirely in your browser.
 
-**The beautiful, focused practice tool for musicians.**
+**Pro practice tools for musicians.**
 
-Loop any part of a song with pixel-perfect precision. Separate stems with AI that runs entirely in your browser. Save your work and come back anytime — everything stays on your device.
-
-![Hero](public/brand/hero.jpg)
+Separate any song into stems, play along with 3D tabs, mix every instrument and loop the hard parts — processed on your own computer, free, available anywhere.
 
 ---
 
-## What makes weblooper special
+## Features
 
-- **Precision looping** — Drag timeline handles or use `[` and `]` keys. Save as many presets as you want.
-- **AI stem separation** — Full 6-stem separation (drums, bass, **guitar**, **piano**, vocals, other) with **BS-RoFormer SW**, the best open 6-stem model — in Colab, on your computer, or in the browser via WebGPU (automatic `htdemucs_6s` fallback). No uploads to us. No monthly fees. The guitar is also split into **lead** and **rhythm** guitar (Mel-Band RoFormer Lead/Rhythm). This happens automatically in the browser, in Colab and on your computer, or with **SPLIT** on the mixer for older sessions, so you can solo the guitar solo or mute it and play over the rhythm.
-- **Song Map** — See tempo, bars and labelled sections (Intro, Verse 1, Chorus 1, Solo…). Tap a section to loop it, shift-click to loop a range, snap loop edges to bars or beats, nudge by ±1 bar, and save every section as a loop in one click.
-- **Synced tabs** — Import your own Guitar Pro (`.gp`, `.gp3`–`.gp5`, `.gpx`) or MusicXML file in the stem view's **Tabs** page. weblooper aligns it to the isolated guitar stem automatically (snapped to the Song Map bars), and the tab follows playback, loops and speed changes. It is shown as a 3D note highway, powered by [fretfall](https://github.com/fretfall/player) (MIT), or as classic 2D tablature. Fine-tune with Adjust (±10/±100 ms, "Set bar N here"). Tab files stay on your device and in your own Google Drive.
-- **YouTube + local files** — Paste any YouTube link or load a local audio file. Works the same way.
-- **Decoupled stems** — When you separate stems from a YouTube video they become first-class sessions (exactly like local audio). No weird syncing, no video relationship.
-- **Recent videos & previous stems** — Jump straight back into anything you were working on. All your loops and stem sessions are saved locally.
-- **Beautiful, calm interface** — Designed for long practice sessions. No ads, no accounts, no distractions.
+- **3D tab highway** — Import a Guitar Pro (`.gp`, `.gp3`–`.gp7`, `.gpx`) or MusicXML file. WebLooper syncs it to the isolated guitar stem automatically (snapped to the Song Map bars), and notes fall toward a 3D fretboard, powered by [fretfall](https://github.com/fretfall/player) (MIT). Switch to classic 2D tablature (alphaTab), pick any instrument in the file, open the full-window focus view (`F`) and fine-tune with Adjust (±10/±100 ms, "Set bar N here"). The empty Tabs view links to Ultimate Guitar and GProTab searches for the song.
+- **Stem separation** — Drums, bass, **lead and rhythm guitar**, piano, vocals and other, with **BS-RoFormer SW** (best open 6-stem model) and Mel-Band RoFormer Lead/Rhythm. Bring your own audio file or a YouTube link.
+- **Mixer** — One channel per instrument with a dB fader, live level meters, Solo and Mute. Practice with the band minus you.
+- **Song Map & looping** — Tempo, bars and labelled sections (Intro, Verse 1, Chorus 1, Solo…). Tap a section to loop it, shift-tap for a range, snap loop edges to bars or beats, and save every section as a loop in one click.
+- **Speed & key** — Slow down without changing pitch; change key without changing speed.
+- **Lyrics & chords** — Transcribe the vocals in Google Colab, follow along line by line, tap a line to jump there and fix any words.
+- **Library everywhere** — One Library for YouTube videos and stem songs. With Google Drive sync, stems, tabs, saved loops, Song Maps and lyrics follow you to every device — in your own Drive.
 
-![Stem Separation](public/brand/stems.jpg)
+## Your computer does the work
+
+There is no WebLooper server. When you separate stems, you choose where it runs:
+
+| Option | What it uses | Notes |
+|---|---|---|
+| **This computer** (fastest) | Your CPU/GPU via the free `weblooper-stems` helper (`uvx`) | One copied command; results come back through your Google Drive |
+| **Browser** | WebGPU in the tab | Works offline once the model (~336 MB, or ~84 MB `htdemucs_6s` fallback) is cached |
+| **Cloud** | A free Google Colab GPU in your account | Opens a ready notebook in your Drive |
+
+Your default is set in **Settings › Processing**. Progress for every job shows in the toolbar's **Activity** indicator; the song opens on the Mixer when it's ready.
 
 ---
 
@@ -34,18 +41,26 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173 → **Open WebLooper**.
 
-### Quick start (YouTube)
+### Quick start
 
-1. Paste a YouTube link and hit **LOAD**
-2. Drag the timeline or press `[` and `]` to set your loop
-3. Press `L` to turn looping on
-4. Use the speed chips or keys `1`–`6` to slow it down
-5. (Optional) Click **Separate Stems** and pick a method:
-   - **On this computer** (recommended) — copy one Terminal command (`uvx`); clean YouTube download + BS-RoFormer SW stems and song analysis on your CPU/GPU
-   - **Google Colab** — free cloud GPU notebook (BS-RoFormer SW + song map, no local install)
-   - **In browser** — WebGPU in the tab (tab audio capture; quality can vary)
+1. In the Library, click **Add song** and paste a YouTube link, or choose / drop an audio file.
+2. For an audio file, the **Separate stems** sheet opens: pick **This computer**, **Browser** or **Cloud**.
+3. In Practice, tap a Song Map section to loop it, or press `[` and `]` at the playhead, and `L` to loop.
+4. Slow it down with the speed presets or keys `1`–`6`; open **Player & Loops** with `P`.
+5. Switch views at the top: **Video**, **3D Tabs**, **2D Tabs**, **Mixer**, **Lyrics** (only the ones that apply).
+
+### Addresses
+
+Every screen has a real address, so reload and Back always work:
+
+| Address | Screen |
+|---|---|
+| `#/` | Landing page |
+| `#/library` | Library (the old `#/workspace` redirects here) |
+| `#/song/<id>/<view>` | Practice — `<view>` is `video`, `tabs3d`, `tabs2d`, `mixer` or `lyrics` |
+| `#/settings/<section>` | Settings — `account`, `processing`, `practice`, `storage`, `shortcuts`, `about` |
 
 ### Local stems with `uvx` (recommended for YouTube)
 
@@ -65,29 +80,19 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-2. On weblooper: sign in with Google → load a video → **Separate Stems** → **On this computer**
-3. Click **Copy command**, paste it in Terminal / PowerShell, and run it
-4. Leave the tab open — when the CLI finishes, stems appear automatically
+2. In WebLooper: sign in with Google → open a song → ⋯ › **Separate stems** → **This computer**
+3. Click **Copy**, paste the command in Terminal / PowerShell, and run it
+4. Leave the tab open — Activity shows progress, and the song opens when the stems arrive
 
 The CLI package lives in [`cli/weblooper-stems`](cli/weblooper-stems). See [`docs/local-cli-stems.md`](docs/local-cli-stems.md) for details.
-
-### Quick start (local audio + stems)
-
-1. Click **Load local audio file (for stems)**
-2. Choose a WAV, MP3, FLAC, etc.
-3. Click **Separate Stems** (first run downloads the ~336 MB BS-RoFormer SW model, or ~84 MB `htdemucs_6s` on devices without enough memory / WebGPU support; cached afterwards)
-4. In stem practice, use **Quick beats** for an instant bar ruler or **Analyze song (Colab)** for full sections
-5. Once stems are ready you get the full practice workspace with independent timeline, loop handles, mixer, and speed control
-
-![Looping](public/brand/looping.jpg)
 
 ---
 
 ## Browser requirements
 
-**Interface baseline: Chromium 95+.** The production build uses Tailwind 3.4's flat, RGB-based CSS and explicitly targets Chromium 95. Dark styling, navigation, responsive layout, shortcuts, and local WAV loading are tested in actual Chromium 95.0.4627.0 and current Chromium on desktop and touch-tablet viewports. Minor palette differences from Tailwind 4 are intentional.
+**Interface baseline: Chrome / Edge 95+, Safari 15+, Firefox 91+.** The production build targets Chromium 95 and is tested in actual Chromium 95.0.4627.0 and current Chromium at desktop, tablet and phone sizes (landing, Library, Add song sheet and focus trap, Settings, design tokens, the solid fallback where `backdrop-filter` is missing, and the focus ring).
 
-This does not add missing WebGPU, OPFS, or tab-capture APIs. YouTube playback and Google Drive sign-in depend on external services and device support; Android tab capture must not be assumed from desktop support. The LAVA STUDIO itself still needs a final check after deployment. A maintained browser remains preferable where an upgrade is possible.
+This does not add missing WebGPU, OPFS, or tab-capture APIs. YouTube playback and Google Drive sign-in depend on external services and device support. A maintained browser remains preferable where an upgrade is possible.
 
 ### Compatibility tests
 
@@ -106,9 +111,7 @@ Setup provisions the pinned current Playwright Chromium and historical Chromium 
 
 The harness serves the local production build, uses fresh profiles and loopback-only CDP, and cleans up its processes. Downloads, hashes, JSON results and screenshots are kept in ignored `.browser-compat.local/`, separately for root and Pages builds. Never use the historical browser for ordinary browsing or sign-in, expose CDP publicly, or disable its sandbox. External scripts are replaced with empty responses during these deterministic tests; YouTube, Google Drive and WebGPU operations are not exercised.
 
-`--baseline` is only for the pre-migration Tailwind 4 build: it expects the old CSS failure. Normal checks retain measured baseline geometry and work without local baseline files on a fresh checkout.
-
-**Known unrelated issue:** invalid audio triggers the existing error alert and restores the styled loader, but the decoder fallback also rejects with `Cannot decode detached ArrayBuffer`. The test records that specific error during the intentional invalid-file case; unexpected application errors still fail. Decoder logic is unchanged.
+Feature suites run against the dev server (`npm run dev -- --host 127.0.0.1 --port 5173`): `test:ui-kit`, `test:landing`, `test:library`, `test:practice`, `test:song-map`, `test:tab-view`, `test:tab-drive`, `test:guitar-split`, `test:separation-flow`, `test:settings-routes`, `test:roformer`. Logic suites: `test:practice-session`, `test:structure-model`, `test:tab-align`, `test:tab-highway-model`, `test:tab-storage`.
 
 **For stem separation** (the powerful part):
 - **Strongly recommended**: Chrome or Edge (best WebGPU support)
@@ -125,27 +128,32 @@ The first in-browser stem separation downloads a large model (~336 MB BS-RoForme
 
 ## Keyboard shortcuts
 
-| Key       | Action                              |
-|-----------|-------------------------------------|
-| `Space`   | Play / Pause                        |
-| `[`       | Set loop **start** at current time  |
-| `]`       | Set loop **end** at current time    |
-| `L`       | Toggle looping                      |
-| `R`       | Restart from the beginning of the loop |
-| `1`–`6`   | Change playback speed (0.5× → 2×)   |
-| `←` / `→` | Nudge playhead by 1 second          |
-| `,` / `.` | Stem practice: loop previous / next section (`Shift` extends) |
-| `Alt+←` / `Alt+→` | Stem practice, Tabs page: nudge tab sync by −10 / +10 ms |
-| `?`       | Show shortcuts modal                |
-| `Esc`     | Close modals                        |
+Press `?` anywhere in Practice for this list.
 
-You can also drag the green timeline handles for precise visual control.
+| Key | Action |
+|---|---|
+| `Space` | Play / pause |
+| `R` | Restart (loop start when looping) |
+| `←` / `→` | Seek 1 second |
+| `[` | Set loop start at current time |
+| `]` | Set loop end at current time |
+| `L` | Loop on / off |
+| `1`–`6` | Speed 0.25× · 0.75× · 1× · 1.25× · 1.5× · 2× |
+| `−` / `=` | Speed −/+ 0.05× |
+| `,` / `.` | Loop previous / next section (`Shift` extends) |
+| `Alt+←` / `Alt+→` | Nudge tab sync (Tabs view) |
+| `P` | Show / hide Player & Loops |
+| `F` | 3D focus view |
+| `?` | Keyboard shortcuts |
+| `Esc` | Close the topmost panel |
 
 ---
 
 ## Tech
 
-- Vite + TypeScript + Tailwind CSS v3.4 + PostCSS/Autoprefixer
+- Vite + TypeScript, **Preact + @preact/signals** (about 9 kB; signals keep 60 fps readouts cheap), PostCSS/Autoprefixer
+- A small design system in `src/app/ui` — tokens (Apple-style dark surfaces, one green accent), UI kit, in-app dialogs, Lucide icons, Inter as bundled fallback font. See [`docs/design-system.md`](docs/design-system.md)
+- Tested services in `src/app/services` (practice session, playback, library, separation jobs, routes, keymap, preferences); imperative widgets (StemPlayer, alphaTab, fretfall, Song Map) are hosted without re-rendering
 - YouTube IFrame Player API (no backend, no tracking)
 - 6-stem separation with **BS-RoFormer SW** (ONNX Runtime Web + WebGPU in the browser; `audio-separator` in Colab and the optional `weblooper-stems` CLI), with **demucs-rs** `htdemucs_6s` as browser fallback
 - Song structure via **All-In-One** (+ SongFormer labels in Colab) and an in-browser **Beat This!** beats/bars preview
@@ -184,8 +192,8 @@ weblooper exists for one reason: help musicians practice the hard parts.
 - No accounts
 - No tracking
 - No bullshit
-- Everything runs locally when possible
-- The interface should feel calm and precise, even during long sessions
+- Everything runs on your own hardware
+- The interface should feel calm, precise and native, even during long sessions
 
 ---
 

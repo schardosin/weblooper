@@ -1,0 +1,106 @@
+/* WebLooper design tokens — dark only, Apple-style system colours. */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg-0: #000;
+  --bg-1: #0d0d0f;
+  --bg-2: #1c1c1e;
+  --bg-3: #2c2c2e;
+  --bg-4: #3a3a3c;
+  --fill: rgba(120, 120, 128, 0.24);
+  --fill-2: rgba(120, 120, 128, 0.16);
+  --sep: rgba(84, 84, 88, 0.6);
+
+  /* Labels */
+  --label: #fff;
+  --label-2: rgba(235, 235, 245, 0.6);
+  --label-3: rgba(235, 235, 245, 0.3);
+
+  /* Accent + state */
+  --accent: #30D158;
+  --accent-press: #28b04a;
+  --accent-soft: rgba(48, 209, 88, 0.16);
+  --on-accent: #04210c;
+  --red: #ff453a;
+  --red-soft: rgba(255, 69, 58, 0.16);
+  --orange: #ff9f0a;
+  --orange-soft: rgba(255, 159, 10, 0.16);
+  --blue: #0a84ff;
+  --blue-soft: rgba(10, 132, 255, 0.16);
+  --focus: #0a84ff;
+
+  /* Stems */
+  --stem-drums: #ff9f0a;
+  --stem-bass: #bf5af2;
+  --stem-guitar: #30d158;
+  --stem-guitar_lead: #32d74b;
+  --stem-guitar_rhythm: #66d4cf;
+  --stem-piano: #64d2ff;
+  --stem-vocals: #ff375f;
+  --stem-other: #8e8e93;
+
+  /* Song sections */
+  --sec-intro: #8e8e93;
+  --sec-verse: #0a84ff;
+  --sec-pre-chorus: #64d2ff;
+  --sec-chorus: #30d158;
+  --sec-bridge: #ff9f0a;
+  --sec-solo: #ff375f;
+  --sec-inst: #bf5af2;
+  --sec-break: #636366;
+  --sec-outro: #48484a;
+
+  /* Radii */
+  --r-1: 6px;
+  --r-2: 10px;
+  --r-3: 14px;
+  --r-4: 20px;
+  --r-round: 999px;
+
+  /* Spacing (8 px grid) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  /* Type scale: size / line-height */
+  --t-cap: 11px/13px;
+  --t-foot: 13px/18px;
+  --t-body: 15px/20px;
+  --t-head: 17px/22px;
+  --t-title3: 22px/28px;
+  --t-title2: 28px/34px;
+  --t-large: 34px/41px;
+
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur: 200ms;
+
+  /* Material */
+  --material: rgba(28, 28, 30, 0.72);
+  --material-filter: saturate(180%) blur(20px);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur: 0ms; }
+}
+
+.material {
+  background: var(--material);
+  -webkit-backdrop-filter: var(--material-filter);
+  backdrop-filter: var(--material-filter);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --material: var(--bg-2); }
+}

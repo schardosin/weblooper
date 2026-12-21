@@ -11,13 +11,8 @@ async function withPage(init, fn) {
   const page = await browser.newPage()
   page.on('pageerror', error => console.error(error.message))
   await page.addInitScript(init)
-  await page.route('**/src/main.ts*', async route => {
-    const response = await route.fetch()
-    const source = await response.text()
-    await route.fulfill({ response, body: source.replace('new WebLooper()', 'window.__testApp = new WebLooper()') })
-  })
-  await page.goto(URL)
-  await page.waitForFunction(() => window.__testApp)
+  await page.goto(`${URL}#/library`)
+  await page.waitForFunction(() => window.__weblooper?.separateWithEngineFallback)
   try { return await fn(page) } finally { await page.close() }
 }
 
@@ -68,7 +63,7 @@ try {
     const messages = []
     new MutationObserver(() => messages.push(status.textContent)).observe(status, { childList: true, characterData: true, subtree: true })
     const buffer = new AudioBuffer({ length: 44100, sampleRate: 44100, numberOfChannels: 2 })
-    const { result, modelId } = await window.__testApp.separateWithEngineFallback(engine, buffer, status, {})
+    const { result, modelId } = await window.__weblooper.separateWithEngineFallback(engine, buffer, status, {})
     await new Promise(r => setTimeout(r))
     return { first: engine.getName(), modelId, stems: result.stems.map(s => s.name), status: status.textContent, messages }
   }))
@@ -85,7 +80,7 @@ try {
     const m = await import('/src/stems/engine.ts')
     m.resetStemEngineForTests()
     const engine = await m.createBestStemEngine()
-    const { result, modelId } = await window.__testApp.separateWithEngineFallback(engine, new AudioBuffer({ length: 4410, sampleRate: 44100, numberOfChannels: 2 }), null, {})
+    const { result, modelId } = await window.__weblooper.separateWithEngineFallback(engine, new AudioBuffer({ length: 4410, sampleRate: 44100, numberOfChannels: 2 }), null, {})
     return { modelId, stems: result.stems.map(s => s.name) }
   }))
   assert.equal(ok.modelId, 'bs_roformer_sw (browser)')

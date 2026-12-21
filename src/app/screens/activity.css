@@ -1,0 +1,30 @@
+.wl-activity-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px;
+  border-radius: var(--r-2); color: var(--label-2);
+}
+.wl-activity-btn:hover { background: var(--fill-2); color: var(--label); }
+.wl-activity-btn.is-active { color: var(--accent); }
+.wl-activity-btn__count {
+  position: absolute; top: 2px; right: 1px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px;
+  background: var(--accent); color: var(--on-accent); font: 700 10px/15px var(--font); text-align: center;
+}
+.wl-activity-pop { width: 380px; }
+.wl-activity-pop__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.wl-activity-pop__head h3 { font: 600 var(--t-head) var(--font); }
+.wl-activity-list { display: flex; flex-direction: column; gap: 2px; }
+.wl-job { display: flex; gap: 10px; padding: 10px 4px; border-top: 0.5px solid var(--sep); }
+.wl-job:first-child { border-top: 0; }
+.wl-job__icon { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: var(--fill-2); color: var(--label-2); }
+.wl-job.is-done .wl-job__icon { color: var(--accent); background: var(--accent-soft); }
+.wl-job.is-error .wl-job__icon { color: var(--red); background: var(--red-soft); }
+.wl-job__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.wl-job__title { font: 600 var(--t-body) var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-job__step { font: var(--t-foot) var(--font); color: var(--label-2); }
+.wl-job.is-error .wl-job__step { color: var(--red); }
+.wl-job__actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.wl-job__actions:empty { display: none; }
+.wl-job__cmd { display: flex; flex-direction: column; gap: 6px; }
+.wl-job__cmd pre {
+  margin: 0; padding: 8px 10px; max-height: 84px; overflow: auto; border-radius: var(--r-1); background: var(--bg-0);
+  font-size: 11px; line-height: 16px; color: var(--accent); white-space: pre-wrap; word-break: break-all;
+}

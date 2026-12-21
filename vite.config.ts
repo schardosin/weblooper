@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite'
-import tailwindcss from 'tailwindcss'
 import autoprefixer from 'autoprefixer'
 import { alphaTab } from '@coderline/alphatab-vite'
+import { readFileSync } from 'node:fs'
+
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
 // When deploying to GitHub Pages (schardosin.github.io/weblooper),
 // Vite must know the correct base path so assets load from /weblooper/ instead of /
@@ -13,25 +15,15 @@ export default defineConfig({
   // alphaTab (tab rendering): bundles its worker/worklet and copies font/ + soundfont/ into public/.
   plugins: [alphaTab()],
 
-  // Tailwind 3 emits flat, RGB-based CSS usable by Chromium 95.
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+
+  // New UI (src/app) is Preact with the automatic JSX runtime.
+  oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
+
+  // Autoprefixer adds -webkit-backdrop-filter etc. for the supported browser floor.
   css: {
     postcss: {
-      plugins: [
-        tailwindcss({
-          content: ['./index.html', './src/**/*.{html,js,ts,jsx,tsx}'],
-          future: { hoverOnlyWhenSupported: true },
-          theme: {
-            extend: {
-              opacity: { 65: '0.65' },
-              borderColor: { DEFAULT: 'currentColor' },
-              ringWidth: { DEFAULT: '1px' },
-              ringColor: { DEFAULT: 'currentColor' },
-              ringOpacity: { DEFAULT: '1' },
-            },
-          },
-        }),
-        autoprefixer({ overrideBrowserslist: ['Chrome >= 95', 'Firefox >= 91', 'Safari >= 15'] }),
-      ],
+      plugins: [autoprefixer({ overrideBrowserslist: ['Chrome >= 95', 'Firefox >= 91', 'Safari >= 15'] })],
     },
   },
 
@@ -42,6 +34,7 @@ export default defineConfig({
   // Optimize for large WASM model files (demucs models are 80-300MB)
   optimizeDeps: {
     exclude: ['@demucs/web', '@xenova/transformers'],
+    include: ['preact', 'preact/hooks', 'preact/compat', 'preact/jsx-runtime', '@preact/signals', '@floating-ui/dom'],
   },
 
   build: {

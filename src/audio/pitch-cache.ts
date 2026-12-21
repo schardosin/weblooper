@@ -183,3 +183,22 @@ export async function deletePitchCache(videoId: string): Promise<void> {
   const list = readMetaList().filter(m => m.videoId !== videoId)
   writeMetaList(list)
 }
+
+/** Number of videos with cached key-change audio on this device. */
+export function pitchCacheCount(): number {
+  return readMetaList().length
+}
+
+/**
+ * Delete all cached key-change audio on this device (every video).
+ * Drive copies are untouched.
+ */
+export async function clearPitchCache(): Promise<void> {
+  try {
+    const root = await navigator.storage.getDirectory()
+    await root.removeEntry(OPFS_ROOT, { recursive: true })
+  } catch {
+    // ignore if already gone / OPFS unavailable
+  }
+  writeMetaList([])
+}

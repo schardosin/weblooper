@@ -45,6 +45,10 @@ export interface TabViewOptions {
   player: TabViewPlayer
   initial?: TabSheetMeta
   onChange: (sheet: TabSheetMeta | undefined) => void
+  /** Hide the built-in 3D/2D buttons (the host app switches the display itself). */
+  hideDisplayToggle?: boolean
+  /** In-app confirmation before Remove. */
+  confirmRemove: () => Promise<boolean>
 }
 
 export interface TabViewHandle {
@@ -263,7 +267,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
           ? `<select class="tab-track-select" data-role="track" aria-label="Instrument" title="Instrument shown in the 2D and 3D views">${score!.tracks.map((_, i) => `<option value="${i}" ${i === viewTrack ? 'selected' : ''}>${esc(trackLabel(score!, i))}</option>`).join('')}</select>`
           : `<span class="tab-track">${esc(trackLabel(score!, 0))}</span>`}${badge}</div>
         <div class="tab-actions">
-          <div class="tab-seg" role="group" aria-label="Tab view">
+          <div class="tab-seg" role="group" aria-label="Tab view"${opts.hideDisplayToggle ? ' hidden' : ''}>
             <button type="button" class="tab-btn" data-action="display" data-display="3d" aria-pressed="${eff === '3d'}" ${fallback2d ? 'disabled title="This part can&#39;t be shown in 3D"' : 'title="3D note highway"'}>3D</button>
             <button type="button" class="tab-btn" data-action="display" data-display="2d" aria-pressed="${eff === '2d'}" title="2D tablature">2D</button>
           </div>
@@ -661,7 +665,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
   }
 
   async function removeTab() {
-    if (!confirm('Remove this tab from the session?')) return
+    if (!(await opts.confirmRemove())) return
     loadGen++
     worker?.terminate(); worker = null
     if (opts.sessionId) {

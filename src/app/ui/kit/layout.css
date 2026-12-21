@@ -1,0 +1,40 @@
+.wl-toolbar {
+  position: relative; z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center; gap: 12px; height: 52px; padding: 0 12px; flex: none;
+  border-bottom: 0.5px solid var(--sep);
+}
+.wl-toolbar__side { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.wl-toolbar__right { justify-content: flex-end; }
+.wl-toolbar__center { display: flex; align-items: center; justify-content: center; min-width: 0; }
+
+.wl-card {
+  background: var(--bg-2); border-radius: var(--r-3); box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06) inset;
+}
+.wl-card.is-interactive { transition: transform var(--dur) var(--ease), background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); cursor: pointer; }
+.wl-card.is-interactive:hover { background: #232325; transform: translateY(-2px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.08) inset; }
+
+.wl-insp { padding: 14px 16px; border-bottom: 0.5px solid var(--sep); }
+.wl-insp:last-child { border-bottom: 0; }
+.wl-insp__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; margin-bottom: 8px; }
+.wl-insp__title { font: 600 var(--t-foot) var(--font); color: var(--label-2); }
+.wl-insp__action { display: flex; gap: 4px; }
+.wl-insp__body { display: flex; flex-direction: column; gap: 10px; }
+
+.wl-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  gap: 8px; padding: 32px 24px; max-width: 420px; margin: auto;
+}
+.wl-empty__icon {
+  display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; margin-bottom: 8px;
+  border-radius: 18px; background: var(--fill-2); color: var(--label-2);
+}
+.wl-empty__title { font: 700 var(--t-title3) var(--font); letter-spacing: -0.02em; }
+.wl-empty__text { font: var(--t-body) var(--font); color: var(--label-2); }
+.wl-empty__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+
+.wl-skeleton {
+  display: block; background: linear-gradient(90deg, var(--bg-3) 0%, var(--bg-4) 50%, var(--bg-3) 100%);
+  background-size: 200% 100%; animation: wl-shimmer 1.4s ease-in-out infinite; border-radius: var(--r-1);
+}
+@keyframes wl-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .wl-skeleton { animation: none; } }

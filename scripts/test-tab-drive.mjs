@@ -8,12 +8,8 @@ import { chromium } from 'playwright'
 const browser = await chromium.launch({ headless: true, channel: process.env.CURRENT_CHROMIUM_EXECUTABLE ? undefined : 'chrome', executablePath: process.env.CURRENT_CHROMIUM_EXECUTABLE })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
 page.on('pageerror', error => console.error('pageerror:', error.stack))
-page.on('dialog', dialog => dialog.accept())
-await page.route('**/src/main.ts*', async route => {
-  const response = await route.fetch()
-  const source = await response.text()
-  await route.fulfill({ response, body: source.replace('new WebLooper()', 'window.__testApp = new WebLooper()') })
-})
+const nativeDialogs = []
+page.on('dialog', dialog => { nativeDialogs.push(dialog.message()); dialog.dismiss() })
 // Keep the Google sign-in script out of the test.
 await page.route('https://accounts.google.com/**', route => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }))
 
@@ -80,8 +76,9 @@ const tabFilesInDrive = () => [...files.values()].filter(f => /^tab\./.test(f.na
 const sessionFolder = () => [...files.values()].find(f => f.name === ID && f.mimeType === 'application/vnd.google-apps.folder')
 
 try {
-  await page.goto(process.env.WEBLOOPER_URL || 'http://127.0.0.1:5173/weblooper/')
-  await page.waitForFunction(() => window.__testApp)
+  const base = process.env.WEBLOOPER_URL || 'http://127.0.0.1:5173/weblooper/'
+  await page.goto(`${base}#/library`)
+  await page.waitForFunction(() => window.__weblooper?.openStemSong)
   // Signed in with a fake token; a local session whose imported tab is in OPFS.
   await page.evaluate(async ({ ID, bytes }) => {
     localStorage.setItem('weblooper_drive_token', 'fake-token')
@@ -91,7 +88,7 @@ try {
     await p.saveStemSessionTabFile(ID, new Uint8Array(bytes), 'gp')
   }, { ID, bytes: [...FIXTURE] })
   await page.reload()
-  await page.waitForFunction(() => window.__testApp)
+  await page.waitForFunction(() => window.__weblooper?.openStemSong)
 
   // 1. "Sync to Drive" after the tab was imported: the tab file is uploaded with the stems.
   const uploaded = await page.evaluate(async ({ ID }) => {
@@ -124,23 +121,25 @@ try {
 
   // 2. Remove in the Tabs page deletes the file from Drive as well as from this device.
   await page.evaluate(async ({ ID }) => {
-    const app = window.__testApp
-    app.navigateToWorkspace()
     const sheet = { version: 1, fileName: 'riff.gp', format: 'gp', trackIndex: 0, syncPoints: [], confidence: 'none', offsetMs: 0, anchors: [] }
     const buffer = new AudioBuffer({ length: 22050 * 20, sampleRate: 22050, numberOfChannels: 1 })
-    await app.enterStemPracticeWithRealStems({ fileName: 'Drive tab test', duration: 20 }, [{ name: 'guitar', buffer }],
-      { id: ID, fileName: 'Drive tab test', duration: 20, createdAt: Date.now(), model: 'test', presets: [], tabSheet: sheet })
+    await window.__weblooper.openStemSong({ id: ID, fileName: 'Drive tab test', duration: 20, createdAt: Date.now(), model: 'test', presets: [], tabSheet: sheet }, [{ name: 'guitar', buffer }])
   }, { ID })
-  await page.locator('#stem-tab-tabs').click()
-  await page.waitForFunction(() => ['ready', 'error'].includes(document.querySelector('#real-tab-panel')?.dataset.state), null, { timeout: 30000 })
-  await page.getByRole('button', { name: 'Remove' }).click()
-  await page.waitForFunction(() => document.querySelector('#real-tab-panel').dataset.state === 'empty')
+  await page.locator('[aria-label=View] [role=radio][data-value=tabs3d]').click()
+  await page.waitForFunction(() => ['ready', 'error'].includes(document.querySelector('[data-role=tab-panel]')?.dataset.state), null, { timeout: 30000 })
+  await page.getByRole('button', { name: 'Remove', exact: true }).click()
+  const confirmSheet = page.locator('[data-role=confirm-sheet]')
+  await confirmSheet.waitFor()
+  assert.match(await confirmSheet.textContent(), /Remove this tab\?/)
+  await confirmSheet.locator('[data-action=confirm]').click()
+  await page.waitForFunction(() => document.querySelector('[data-role=tab-panel]').dataset.state === 'empty')
   for (let i = 0; i < 50 && tabFilesInDrive().length; i++) await page.waitForTimeout(100)
   assert.equal(tabFilesInDrive().length, 0, 'tab file deleted from Drive')
   assert(sessionFolder(), 'the session folder itself is kept')
   const local = await page.evaluate(async ({ ID }) => (await import('/src/stems/persistence.ts')).loadStemSessionTabFile(ID), { ID })
   assert.equal(local, null, 'tab file deleted from this device')
-  console.log('PASS Remove deletes the tab file from Drive and from this device')
+  assert.deepEqual(nativeDialogs, [], 'Remove asks in an in-app sheet, not a browser dialog')
+  console.log('PASS Remove (confirmed in an in-app sheet) deletes the tab file from Drive and from this device')
 
   console.log('PASS tab Drive sync suite')
 } finally {

@@ -363,11 +363,21 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
   }
 
   // ---------- file import ----------
+  /**
+   * Bumped whenever the user imports, replaces or removes a tab. Every async load step
+   * captures it and stops if it changed, so a slower earlier load (e.g. the restore of the
+   * saved tab from storage / Drive on session open) can never overwrite a newer import.
+   */
+  let loadGen = 0
+  const stale = (g: number) => destroyed || g !== loadGen
+
   async function importFile(file: File) {
+    const g = ++loadGen
     const format = tabFormatFromName(file.name)
     if (!format) { setState('error', "This file isn't a supported Guitar Pro / MusicXML tab."); return }
     const bytes = new Uint8Array(await file.arrayBuffer())
-    await openBytes(bytes, format, file.name, undefined)
+    if (stale(g)) return
+    await openBytes(bytes, format, file.name, undefined, g)
   }
 
   function parse(bytes: Uint8Array): alphaTab.model.Score | null {
@@ -375,7 +385,8 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
   }
 
   /** Open a tab file with all its tracks. With `saved`, apply its sync points; otherwise sync to the best guitar track. */
-  async function openBytes(bytes: Uint8Array, format: TabFormat, fileName: string, saved: TabSheetMeta | undefined) {
+  async function openBytes(bytes: Uint8Array, format: TabFormat, fileName: string, saved: TabSheetMeta | undefined, g: number) {
+    if (stale(g)) return
     setState('loading')
     const parsed = parse(bytes)
     if (!parsed || !parsed.tracks.length) {
@@ -390,12 +401,12 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     if (saved) {
       sheet = saved
       const last = parsed.tracks.length - 1
-      await showTrack(Math.min(saved.trackIndex, last), Math.min(saved.viewTrackIndex ?? saved.trackIndex, last), false)
+      await showTrack(Math.min(saved.trackIndex, last), Math.min(saved.viewTrackIndex ?? saved.trackIndex, last), false, g)
       return
     }
     const best = ranked[0] ?? 0
     sheet = { version: 1, fileName, format, trackIndex: best, syncPoints: [], confidence: 'none', offsetMs: 0, anchors: [] }
-    await showTrack(best, best, true)
+    await showTrack(best, best, true, g)
   }
 
   // ---------- rendering + sync ----------
@@ -457,8 +468,8 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
   }
 
   /** Load the file with every track: sync from `syncIndex`, show `showIndex`. */
-  async function showTrack(syncIndex: number, showIndex: number, align: boolean) {
-    if (!score) return
+  async function showTrack(syncIndex: number, showIndex: number, align: boolean, g: number) {
+    if (!score || stale(g)) return
     trackIndex = syncIndex
     viewTrack = showIndex
     if (sheet) sheet = { ...sheet, trackIndex: syncIndex, ...(showIndex !== syncIndex ? { viewTrackIndex: showIndex } : { viewTrackIndex: undefined }) }
@@ -467,7 +478,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
     playedBars = extractPlayedBars(lookup)
     notes = extractTrackNotes(score, syncIndex, lookup, playedBars)
     await ensureHighwayModel(showIndex, lookup)
-    if (destroyed || !score) return
+    if (stale(g) || !score) return
     pushHighwayTime()
     const a = ensureApi()
     const loaded = await new Promise<boolean>(resolve => {
@@ -478,6 +489,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
       })
       if (!a.load(fileBytes!, [showIndex])) resolve(false)
     })
+    if (stale(g)) return
     if (!loaded) { setState('error', "This file isn't a supported Guitar Pro / MusicXML tab."); return }
     a.renderTracks([a.score!.tracks[showIndex]])
     if (!align && sheet?.syncPoints.length) {
@@ -582,6 +594,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
   async function runAlignment(windowSec?: [number, number] | null, label = 'Aligning tab to the guitar stem…') {
     alignLabel = label
     if (!sheet) return
+    const g = loadGen
     const audio = stemSamples()
     if (!audio || !playedBars.length || !notes.length) {
       sheet = { ...sheet, syncPoints: provisionalPoints(), confidence: 'none', alignedAt: new Date().toISOString() }
@@ -616,14 +629,14 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
           offsetMs: sheet!.offsetMs,
         }, [audio.samples.buffer])
       })
-      if (destroyed || !sheet) return
+      if (stale(g) || !sheet) return
       sheet = { ...sheet, syncPoints: result.syncPoints, confidence: result.confidence, alignedAt: new Date().toISOString() }
       applySyncPoints(sheet.syncPoints)
       await persist(true)
       setState('ready')
     } catch (e) {
       console.warn('[tabs] alignment failed', e)
-      if (destroyed || !sheet) return
+      if (stale(g) || !sheet) return
       sheet = { ...sheet, syncPoints: provisionalPoints(), confidence: 'none', alignedAt: new Date().toISOString() }
       applySyncPoints(sheet.syncPoints)
       await persist(true)
@@ -649,6 +662,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
 
   async function removeTab() {
     if (!confirm('Remove this tab from the session?')) return
+    loadGen++
     worker?.terminate(); worker = null
     if (opts.sessionId) {
       const id = opts.sessionId
@@ -743,6 +757,11 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
 
   // ---------- restore ----------
   async function restore() {
+    // Test hook: slow storage / Drive lookups (simulates a slow network on session open).
+    const slow = (globalThis as { __weblooperTestHooks?: { beforeTabRestore?: () => Promise<void> } }).__weblooperTestHooks?.beforeTabRestore
+    const g = loadGen
+    if (slow) await slow()
+    if (stale(g)) return
     let saved = opts.initial && isValidTabSheet(opts.initial) ? opts.initial : undefined
     let file: { bytes: Uint8Array; ext: string } | null = null
     if (opts.sessionId) {
@@ -754,6 +773,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
             if (!saved) saved = (await loadTabSheetFromCloud(opts.sessionId)) ?? undefined
             if (saved && !file) {
               file = await downloadTabFileFromCloud(opts.sessionId)
+              if (stale(g)) return
               if (file) await (await getStorage()).saveStemSessionTabFile(opts.sessionId, file.bytes, file.ext).catch(() => {})
               if (saved) opts.onChange(saved)
             }
@@ -761,8 +781,9 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
         } catch { /* offline / signed out */ }
       }
     }
-    if (destroyed) return
-    if (saved && file) await openBytes(file.bytes, (tabFormatFromName(`x.${file.ext}`) ?? saved.format), saved.fileName, saved)
+    // The user imported or removed a tab while this was loading: theirs wins.
+    if (stale(g)) return
+    if (saved && file) await openBytes(file.bytes, (tabFormatFromName(`x.${file.ext}`) ?? saved.format), saved.fileName, saved, g)
     else setState('empty')
   }
 

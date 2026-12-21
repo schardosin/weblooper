@@ -548,6 +548,23 @@ try {
   assert(Math.max(...realigned) <= 60, `Re-align still lines up with the guitar stem (max ${Math.max(...realigned).toFixed(0)} ms)`)
   console.log('PASS all instruments load; the toolbar menu switches 3D/2D between guitar, bass and drums without re-syncing, and is remembered')
 
+  // Regression: importing while the saved tab is still being restored (slow storage / Drive on
+  // session open) must not be undone by that restore — it used to flip back to "No tab yet"
+  // or to the old tab, so the file had to be imported again.
+  for (const savedTab of [false, true]) {
+    if (!savedTab) await enter({ fresh: true })
+    await page.evaluate(() => { window.__weblooperTestHooks = { beforeTabRestore: () => new Promise(r => setTimeout(r, 2500)) } })
+    await enter({ fresh: false })
+    await page.setInputFiles('#real-tab-panel input[type=file]', { name: 'new.gp', mimeType: 'application/octet-stream', buffer: multiTrackGp() })
+    await page.waitForFunction(() => document.querySelector('#real-tab-panel').dataset.state === 'ready', null, { timeout: 30000 })
+    await page.waitForTimeout(3200) // the delayed restore has finished by now
+    assert.equal(await tabState(), 'ready', `imported tab stays after the delayed restore (${savedTab ? 'saved tab' : 'no saved tab'})`)
+    assert.equal((await sheetNow()).fileName, 'new.gp', 'the new file is the one kept')
+    assert.equal(await page.getByRole('combobox', { name: 'Instrument' }).locator('option').count(), 3, 'the new file is the one shown')
+    await page.evaluate(() => { delete window.__weblooperTestHooks })
+  }
+  console.log('PASS a tab imported while the session is still restoring is kept (no need to import twice)')
+
   await page.locator('#exit-stem-real').click()
   console.log('PASS tab view suite')
 } finally {

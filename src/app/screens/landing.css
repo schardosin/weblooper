@@ -58,19 +58,49 @@
   position: relative; overflow: hidden; border-radius: var(--r-3); perspective: 340px;
   background: radial-gradient(60% 45% at 50% 30%, rgba(34, 86, 150, 0.45) 0%, rgba(34, 86, 150, 0) 70%), linear-gradient(180deg, #080d19 0%, #04060c 100%);
 }
+.wl-hv { --s0: #FF375F; --s1: #FF9F0A; --s2: #FFD60A; --s3: #30D158; --s4: #0A84FF; --s5: #BF5AF2; }
+/* Highway: the lanes line up with the frets of the board below (left edge = the nut). */
 .wl-hv__road {
-  position: absolute; left: 10%; right: 10%; top: -40%; bottom: 6%; transform-origin: 50% 100%; transform: rotateX(56deg);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.05) 100%); border-left: 1px solid rgba(255, 255, 255, 0.12); border-right: 1px solid rgba(255, 255, 255, 0.12);
+  position: absolute; left: 15%; right: 0; top: -34%; bottom: 36%; transform-origin: 50% 100%; transform: rotateX(58deg);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.06) 100%);
 }
-.wl-hv__string { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255, 255, 255, 0.16); }
-.wl-hv__hit { position: absolute; left: 0; right: 0; bottom: 6%; height: 3px; background: var(--accent); box-shadow: 0 0 16px var(--accent); }
+.wl-hv__lane { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.18) 100%); }
 .wl-hv__note {
-  position: absolute; top: 0; width: 13%; height: 7%; margin-left: -6.5%; border-radius: 4px; display: flex; align-items: center; justify-content: center;
-  font: 700 11px var(--font); color: #fff; animation: wl-hv-fall 6s linear infinite;
+  position: absolute; top: 0; width: 15%; height: 7%; margin-left: -7.5%; border-radius: 4px; display: flex; align-items: center; justify-content: center;
+  font: 700 11px var(--font); color: #fff; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), inset 0 -3px 0 rgba(0, 0, 0, 0.25);
+  animation: wl-hv-fall 6s linear infinite;
 }
-.wl-hv__note.s0 { background: #FF375F; } .wl-hv__note.s1 { background: #FF9F0A; } .wl-hv__note.s2 { background: #FFD60A; color: #000; }
-.wl-hv__note.s3 { background: #30D158; color: #000; } .wl-hv__note.s4 { background: #0A84FF; } .wl-hv__note.s5 { background: #BF5AF2; }
-@keyframes wl-hv-fall { from { transform: translateY(0); opacity: 0; } 10% { opacity: 1; } 92% { opacity: 1; } to { transform: translateY(1300%); opacity: 0; } }
+.wl-hv__note.s0 { background: var(--s0); } .wl-hv__note.s1 { background: var(--s1); } .wl-hv__note.s2 { background: var(--s2); color: #000; }
+.wl-hv__note.s3 { background: var(--s3); color: #000; } .wl-hv__note.s4 { background: var(--s4); } .wl-hv__note.s5 { background: var(--s5); }
+@keyframes wl-hv-fall { 0% { transform: translateY(0); opacity: 0; } 8% { opacity: 1; } 94% { transform: translateY(1330%); opacity: 1; } 100% { transform: translateY(1330%); opacity: 0; } }
+
+/* Guitar */
+.wl-hv__guitar { position: absolute; left: 0; right: 0; bottom: 0; height: 36%; }
+.wl-hv__head { position: absolute; left: 0; top: 0; width: 15%; height: 100%; overflow: visible; }
+.wl-hv__head-shape { fill: #2a2f3d; stroke: rgba(255, 255, 255, 0.14); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.wl-hv__head-str { stroke-width: 1.2; vector-effect: non-scaling-stroke; opacity: 0.8; }
+.wl-hv__head-str.s0 { stroke: var(--s0); } .wl-hv__head-str.s1 { stroke: var(--s1); } .wl-hv__head-str.s2 { stroke: var(--s2); }
+.wl-hv__head-str.s3 { stroke: var(--s3); } .wl-hv__head-str.s4 { stroke: var(--s4); } .wl-hv__head-str.s5 { stroke: var(--s5); }
+.wl-hv__peg { fill: #c9ccd3; stroke: #4a4f5c; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.wl-hv__board {
+  position: absolute; left: 15%; right: 0; top: 0; bottom: 0;
+  background: linear-gradient(180deg, #2b2320 0%, #1d1715 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.6), 0 -8px 24px rgba(48, 209, 88, 0.08);
+}
+.wl-hv__nut { position: absolute; left: 0; top: -2px; bottom: -2px; width: 5px; margin-left: -3px; border-radius: 2px; background: #e9e4d8; box-shadow: 0 0 6px rgba(255, 255, 255, 0.25); }
+.wl-hv__fret { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: linear-gradient(90deg, #8d9099, #e1e3e8, #8d9099); opacity: 0.85; }
+.wl-hv__inlay { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: rgba(240, 236, 228, 0.55); }
+.wl-hv__str { position: absolute; left: 0; right: 0; margin-top: -1px; border-radius: 1px; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); }
+.wl-hv__str.s0 { background: var(--s0); } .wl-hv__str.s1 { background: var(--s1); } .wl-hv__str.s2 { background: var(--s2); }
+.wl-hv__str.s3 { background: var(--s3); } .wl-hv__str.s4 { background: var(--s4); } .wl-hv__str.s5 { background: var(--s5); }
+/* Where a note lands: a burst on its string at its fret, timed with the note. */
+.wl-hv__hitfx {
+  position: absolute; width: 26px; height: 14px; margin: -7px 0 0 -13px; border-radius: 50%; opacity: 0; pointer-events: none;
+  background: radial-gradient(closest-side, #fff 0%, currentColor 45%, transparent 100%); animation: wl-hv-hit 6s linear infinite;
+}
+.wl-hv__hitfx.s0 { color: var(--s0); } .wl-hv__hitfx.s1 { color: var(--s1); } .wl-hv__hitfx.s2 { color: var(--s2); }
+.wl-hv__hitfx.s3 { color: var(--s3); } .wl-hv__hitfx.s4 { color: var(--s4); } .wl-hv__hitfx.s5 { color: var(--s5); }
+@keyframes wl-hv-hit { 0%, 93% { opacity: 0; transform: scale(0.5); } 95% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.9); } }
 .wl-hv__mixer { display: flex; justify-content: space-between; gap: 4px; padding: 10px 8px; border-radius: var(--r-3); background: var(--bg-1); }
 .wl-hv__ch { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; }
 .wl-hv__meter { position: relative; flex: 1; width: 6px; border-radius: 3px; background: var(--bg-3); overflow: hidden; }
@@ -133,6 +163,6 @@
 [data-reveal].is-in { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) {
   [data-reveal] { opacity: 1; transform: none; transition: none; }
-  .wl-hv__note, .wl-hv__meter i { animation: none; }
-  .wl-hv__note { transform: translateY(600%); opacity: 1; }
+  .wl-hv__note, .wl-hv__meter i, .wl-hv__hitfx { animation: none; }
+  .wl-hv__note { transform: translateY(700%); opacity: 1; }
 }

@@ -20,7 +20,8 @@
     "test:tab-view": "node scripts/test-tab-view.mjs",
     "test:guitar-split": "node scripts/test-guitar-split.mjs",
     "test:lead-rhythm-model": "node scripts/test-lead-rhythm-model.mjs",
-    "test:tab-highway-model": "tsx scripts/test-tab-highway-model.mjs"
+    "test:tab-highway-model": "tsx scripts/test-tab-highway-model.mjs",
+    "test:tab-drive": "node scripts/test-tab-drive.mjs"
   },
   "devDependencies": {
     "@coderline/alphatab-vite": "^1.9.0",

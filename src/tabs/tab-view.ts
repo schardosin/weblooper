@@ -650,7 +650,14 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
   async function removeTab() {
     if (!confirm('Remove this tab from the session?')) return
     worker?.terminate(); worker = null
-    if (opts.sessionId) { try { await (await getStorage()).deleteStemSessionTabFile(opts.sessionId) } catch {} }
+    if (opts.sessionId) {
+      const id = opts.sessionId
+      try { await (await getStorage()).deleteStemSessionTabFile(id) } catch {}
+      // Also remove the file from the session's Drive folder (in the background).
+      import('../drive').then(({ isSignedIn, isSessionInCloud, deleteTabFileFromCloud }) => {
+        if (isSignedIn() && isSessionInCloud(id)) void deleteTabFileFromCloud(id)
+      }).catch(() => {})
+    }
     sheet = undefined
     score = null
     fileBytes = null

@@ -185,6 +185,17 @@ export async function uploadStemSession(
       await drive.uploadFile(token, `${stemName}.webm`, encoded, 'audio/webm', folderId)
     }
 
+    // An imported tab travels with the session: its sync data is in meta.json, so the file must be too.
+    if (meta.tabSheet) {
+      try {
+        const { loadStemSessionTabFile } = await import('../stems/persistence')
+        const tab = await loadStemSessionTabFile(meta.id)
+        if (tab) await drive.uploadFile(token, tabFileName(tab.ext), tab.bytes.slice().buffer as ArrayBuffer, 'application/octet-stream', folderId)
+      } catch (err) {
+        console.warn('[drive-sync] could not upload the tab file with the session', err)
+      }
+    }
+
     // Update manifest
     if (!manifestCache) {
       manifestCache = { version: 1, sessions: [] }
@@ -703,6 +714,8 @@ async function findTabFiles(token: string, folderId: string) {
     .then(files => files.filter((f: any) => /^tab\.[a-z0-9]+$/i.test(f.name)))
 }
 
+const tabFileName = (ext: string) => `tab.${ext.toLowerCase().replace(/[^a-z0-9]/g, '') || 'gp'}`
+
 /** Upsert `tab.<ext>` into the session's Drive folder. Returns false when not possible. */
 export async function uploadTabFileToCloud(sessionId: string, bytes: Uint8Array, ext: string): Promise<boolean> {
   if (!isSignedIn()) return false
@@ -710,7 +723,7 @@ export async function uploadTabFileToCloud(sessionId: string, bytes: Uint8Array,
     const token = await getValidToken()
     const folderId = await sessionFolderId(sessionId)
     if (!folderId) return false
-    const name = `tab.${ext.toLowerCase().replace(/[^a-z0-9]/g, '') || 'gp'}`
+    const name = tabFileName(ext)
     const data = bytes.slice().buffer as ArrayBuffer
     const existing = await findTabFiles(token, folderId)
     for (const f of existing) if (f.name !== name) await drive.tryDeleteFile(token, f.id)
@@ -720,6 +733,21 @@ export async function uploadTabFileToCloud(sessionId: string, bytes: Uint8Array,
     return true
   } catch (err) {
     console.warn('[drive-sync] uploadTabFileToCloud failed', err)
+    return false
+  }
+}
+
+/** Delete every `tab.<ext>` from the session's Drive folder (Remove tab). Returns false when not possible. */
+export async function deleteTabFileFromCloud(sessionId: string): Promise<boolean> {
+  if (!isSignedIn()) return false
+  try {
+    const token = await getValidToken()
+    const folderId = await sessionFolderId(sessionId)
+    if (!folderId) return false
+    for (const f of await findTabFiles(token, folderId)) await drive.tryDeleteFile(token, f.id)
+    return true
+  } catch (err) {
+    console.warn('[drive-sync] deleteTabFileFromCloud failed', err)
     return false
   }
 }

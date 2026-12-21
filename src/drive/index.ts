@@ -12,6 +12,7 @@ export {
   uploadTabFileToCloud,
   uploadExtraStemsToCloud,
   downloadTabFileFromCloud,
+  deleteTabFileFromCloud,
   loadTabSheetFromCloud,
   createColabNotebookForSession,
   // External stem separation (Colab / local CLI)

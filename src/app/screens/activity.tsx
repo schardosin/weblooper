@@ -4,7 +4,7 @@ import { activeJobs, averageProgress, clearFinished, jobs, onJobFinished, remove
 import { Button, IconButton, ProgressBar, ProgressRing, cx } from '../ui/kit/controls'
 import { Popover, toast } from '../ui/kit/overlays'
 import { Icon, type IconName } from '../ui/icons'
-import { navigate } from '../services/routes'
+import { navigate, route } from '../services/routes'
 import './activity.css'
 
 const KIND_ICON: Record<JobKind, IconName> = {
@@ -23,6 +23,15 @@ export function openJobResult(job: Job) {
 export function watchJobs(): () => void {
   return onJobFinished(job => {
     if (!OPENS_SONG.includes(job.kind) || !job.result?.sessionId) return
+    // Separated the YouTube song that's open: turn the page into the stem song in place.
+    const r = route.value
+    const videoId = job.result.meta?.youtubeVideoId
+    if (r.name === 'song' && videoId && r.id === `yt-${videoId}`) {
+      const view = r.view === 'tabs3d' || r.view === 'tabs2d' ? r.view : 'mixer'
+      navigate({ name: 'song', id: job.result.sessionId, view }, { replace: true })
+      toast({ message: `Stems ready for “${job.title}”`, tone: 'accent' })
+      return
+    }
     toast({ message: `“${job.title}” is ready`, tone: 'accent', action: { label: 'Open', run: () => openJobResult(job) }, duration: 8000 })
   })
 }

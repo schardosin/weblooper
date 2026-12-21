@@ -342,6 +342,31 @@ try {
   await page.waitForFunction(() => { const s = JSON.parse(localStorage.getItem('weblooper_state_v1') || '{}').dQw4w9WgXcQ; return s && s.presets?.[0]?.name === 'Bridge' && s.playbackRate === 0.75 && s.start === 100 && s.end === 110 && s.isLooping === true })
   pass('YouTube: saved loops, loop and speed persist in weblooper_state_v1; speed reaches the player')
 
+  // ---------- Stems finish for the YouTube song that's open: the page becomes the stem song ----------
+  // It used to stay on the Video view; you had to leave and reopen to get the Mixer and Tabs.
+  await page.evaluate(() => {
+    const { jobs } = window.__weblooper
+    jobs.startJob('separate-local', 'Rick test', async () => {
+      const { saveStemSession } = await import('/src/stems/persistence.ts')
+      const sr = 22050
+      const names = ['drums', 'bass', 'guitar', 'piano', 'vocals', 'other']
+      const stems = names.map(name => ({ name, buffer: new AudioBuffer({ length: sr * 3, sampleRate: sr, numberOfChannels: 1 }) }))
+      const meta = { youtubeVideoId: 'dQw4w9WgXcQ', youtubeVideoTitle: 'Rick test', fileName: 'YouTube — Rick test', duration: 3, stemNames: names, model: 'test' }
+      const id = await saveStemSession(meta, stems, 'rick-stems-test')
+      await window.__weblooper.library.refresh()
+      return { sessionId: id, meta: { ...meta, id, createdAt: Date.now() }, stems }
+    })
+  })
+  await page.waitForFunction(() => window.__weblooper.practice()?.song.id === 'rick-stems-test', null, { timeout: 20000 })
+  assert.equal(await page.evaluate(() => location.hash), '#/song/rick-stems-test/mixer')
+  await page.locator('[data-role=channel]').first().waitFor()
+  assert.deepEqual(await page.locator('[aria-label=View] [role=radio]').evaluateAll(els => els.map(e => e.dataset.value)), ['video', 'tabs3d', 'tabs2d', 'mixer', 'lyrics'])
+  await page.locator('[aria-label=View] [role=radio][data-value=tabs3d]').click()
+  await page.getByRole('button', { name: 'Import Guitar Pro / MusicXML' }).waitFor()
+  pass('when stems finish for the open YouTube song, the page switches to the stem song (Mixer, Tabs with import) without reopening')
+  await page.evaluate(() => window.__weblooper.openYouTubeSong('dQw4w9WgXcQ'))
+  await page.waitForFunction(() => window.__weblooper.playback()?.ready.value)
+
   // ---------- Phone: overlay inspector ----------
   await page.setViewportSize({ width: 390, height: 844 })
   await raf()

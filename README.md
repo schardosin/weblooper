@@ -12,7 +12,7 @@ Separate any song into stems, play along with 3D tabs, mix every instrument and 
 
 ## Features
 
-- **3D tab highway** — Import a Guitar Pro (`.gp`, `.gp3`–`.gp7`, `.gpx`) or MusicXML file. WebLooper syncs it to the isolated guitar stem automatically (snapped to the Song Map bars), and notes fall toward a 3D fretboard, powered by [fretfall](https://github.com/fretfall/player) (MIT). Switch to classic 2D tablature (alphaTab), pick any instrument in the file, open the full-window focus view (`F`) and fine-tune with Adjust (±10/±100 ms, "Set bar N here"). The empty Tabs view links to Ultimate Guitar and GProTab searches for the song.
+- **3D tab highway** — Import a Guitar Pro (`.gp`, `.gp3`–`.gp7`, `.gpx`) or MusicXML file. WebLooper syncs it to the isolated guitar stem automatically (snapped to the Song Map bars), and notes fall toward a 3D fretboard — or, for a drum part, onto a drum kit with a lane for each drum it plays — powered by [fretfall](https://github.com/fretfall/player) (MIT). Switch to classic 2D tablature (alphaTab), pick any instrument in the file, open the full-window focus view (`F`) and fine-tune with Adjust (±10/±100 ms, "Set bar N here"). The empty Tabs view links to Ultimate Guitar and GProTab searches for the song.
 - **Stem separation** — Drums, bass, **lead and rhythm guitar**, piano, vocals and other, with **BS-RoFormer SW** (best open 6-stem model) and Mel-Band RoFormer Lead/Rhythm. Bring your own audio file or a YouTube link.
 - **Mixer** — One channel per instrument with a dB fader, live level meters, Solo and Mute. Practice with the band minus you.
 - **Song Map & looping** — Tempo, bars and labelled sections (Intro, Verse 1, Chorus 1, Solo…). Tap a section to loop it, shift-tap for a range, snap loop edges to bars or beats, and save every section as a loop in one click.
@@ -160,7 +160,7 @@ Press `?` anywhere in Practice for this list.
 - Local CLI + Google Colab hand off results through the user’s **Google Drive** (same poll/load path)
 - All state lives in `localStorage` + OPFS (Origin Private File System) for stems
 - Tab audio capture remains available as a browser-only YouTube path
-- Tabs rendered by **alphaTab** (2D tablature) and **fretfall** (`@fretfall/player`, MIT — the 3D note highway)
+- Tabs rendered by **alphaTab** (2D tablature) and **fretfall** (`@fretfall/player`, MIT — the 3D note highway). Drum parts come from our fork, [`schardosin/player`](https://github.com/schardosin/player) (`feat/drums`), vendored in `vendor/` until the change lands upstream
 
 ---
 

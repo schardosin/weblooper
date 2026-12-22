@@ -70,6 +70,41 @@ const near = (a, b, tol, msg) => assert(Math.abs(a - b) <= tol, `${msg} (${a} vs
   console.log('PASS a track without a stringed staff gives no model (falls back to 2D)')
 }
 
+// ---------- drum track → a drum part, a lane per piece it plays ----------
+{
+  const bar = 'KickHit.8 HiHatClosed.8 SnareHit.8 HiHatClosed.8 KickHit.8 HiHatClosed.8 SnareHit.8 HiHatClosed.8'
+  const tex = '\\tempo 120 \\track "Drums" \\instrument percussion \\articulation defaults \\ts 4 4 ' +
+    `CrashMediumHit.8 HiHatClosed.8 SnareHit.8 HiHatClosed.8 KickHit.8 HiHatClosed.8 SnareHit.8 HiHatClosed.8 | ${bar} | ` +
+    'KickHit.4 HighTomHit.4 HighTomHit.4 SnareHit.4'
+  const score = alphaTab.importer.ScoreLoader.loadAlphaTex(tex, settings())
+  assert(score.tracks[0].staves[0].isPercussion, 'alphaTex track is percussion')
+  const lookup = buildTickLookup(score)
+  const bars = extractPlayedBars(lookup)
+  const ours = extractTrackNotes(score, 0, lookup, bars)
+  const built = buildArrangement(score, lookup, 0)
+  assert(built, 'a drum track builds a model')
+  const arr = built.arrangement
+  assert.equal(arr.drums, true)
+  assert.deepEqual(arr.lanes.map(l => l.piece), ['crash', 'hihat', 'snare', 'tom1'], 'only the pieces played, in kit order')
+  assert.equal(arr.kick, true)
+  assert.equal(arr.strings, arr.lanes.length + 1)
+  const kicks = arr.notes.filter(n => n.kick)
+  assert.equal(kicks.length, 4, 'four kicks')
+  for (const n of kicks) { assert.equal(n.string, arr.lanes.length); assert.equal(n.fret, 0) }
+  for (const n of arr.notes.filter(n => !n.kick)) {
+    assert.equal(arr.lanes[n.string].piece, n.piece, 'pad on its lane')
+    assert.equal(n.fret, n.string + 1)
+  }
+  assert.equal(arr.notes.length, ours.length, 'every hit, kicks and pads')
+  const times = (xs) => xs.slice().sort((a, b) => a - b)
+  times(arr.notes.map(n => n.time * 1000)).forEach((t, i, all) => near(t, times(ours.map(o => o.startMs))[i], 1, `hit ${i} of ${all.length} time`))
+  const downbeats = arr.beats.filter(b => b.measure >= 1)
+  assert.equal(downbeats.length, bars.length)
+  downbeats.forEach((b, i) => near(b.time * 1000, bars[i].startMs, 1, `drum bar ${i + 1} start`))
+  assert.equal(arr.anchors.length, 1, 'the kit never moves: one position')
+  console.log(`PASS drum track → drum part: lanes ${arr.lanes.map(l => l.piece).join(', ')} + kick, ${arr.notes.length} hits on the played bars`)
+}
+
 // ---------- time map ----------
 {
   const bars = [0, 2000, 4000].map((s, i) => ({ barIndex: i, barOccurence: 0, startMs: s, endMs: s + 2000 }))

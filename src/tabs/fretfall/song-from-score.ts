@@ -1,8 +1,10 @@
 // @ts-nocheck
 /*
- * Copied verbatim from fretfall/player v0.5.0, src/player.js
- * (https://github.com/fretfall/player/blob/v0.5.0/src/player.js):
- * `partStaff`, `GP`/`words`/`curve`/`HARMONICS`/`ACCENTS`/`ORNAMENTS`/`OTTAVAS`/`KEYS`/`jump`, `songFromScore`.
+ * Copied verbatim from our fork of fretfall/player, schardosin/player, branch
+ * feat/drums at 7fc57bd (v0.5.0 plus drum parts), src/player.js
+ * (https://github.com/schardosin/player/blob/7fc57bd/src/player.js):
+ * `partStaff`, `drumStaff`/`partOf`/`drumMidi`,
+ * `GP`/`words`/`curve`/`HARMONICS`/`ACCENTS`/`ORNAMENTS`/`OTTAVAS`/`KEYS`/`jump`, `songFromScore`.
  * MIT License, Copyright (c) 2026 Angelo Dini — see LICENSE.fretfall in this folder.
  *
  * Changes: alphaTab comes from weblooper's own @coderline/alphatab import (not a
@@ -10,12 +12,24 @@
  * is dropped. `prepareScore` / `buildArrangement` below are weblooper's.
  */
 import * as alphaTab from '@coderline/alphatab'
-import { tempoMap, tickToMs, markRepeats, annotate, markArpeggios } from '@fretfall/player/music.js'
+import { tempoMap, tickToMs, markRepeats, annotate, markArpeggios, drumPiece, drumLanes, gp7Drum } from '@fretfall/player/music.js'
 import { suggestPositions } from '@fretfall/player/fingering.js'
 
-// ---- copied from fretfall src/player.js (v0.5.0) ----
+// ---- copied from fretfall src/player.js (schardosin/player feat/drums, 7fc57bd) ----
 const partStaff = (track) =>
     track.staves.find((s) => s.isStringed && !s.isPercussion);
+// A drum track has no strings: its part is read from its percussion staff, a lane for each drum it plays (see songFromScore)
+const drumStaff = (track) => track.staves.find((s) => s.isPercussion);
+const partOf = (track) => partStaff(track) ?? drumStaff(track);
+// The General MIDI drum note a percussion note plays: the track's own articulation for it (Guitar Pro 6 and on, alphaTex),
+// else Guitar Pro 7's numbering, which the note keeps when the track lists none, else the fret, where Guitar Pro 3 to 5
+// keep it
+function drumMidi(nt, track) {
+    const own = track.percussionArticulations?.[nt.percussionArticulation]?.outputMidiNumber;
+    if (own > 0) return own;
+    if (nt.percussionArticulation >= 0) return gp7Drum(nt.percussionArticulation);
+    return nt.fret > 0 ? nt.fret : nt.realValue;
+}
 
 // alphaTab score → the song model the highway draws, as a page's formats hand it over too (see fretfall.addFormat):
 // seconds, string 0 = lowest, with Guitar Pro's notation named the way the highway draws it
@@ -100,9 +114,11 @@ export function songFromScore(score, cache) {
     );
     const sec = (tick) => tickToMs(tempo, tick) / 1000;
     const arrangements = score.tracks
-        .filter(partStaff)
+        .filter(partOf)
         .map((track) => {
-            const staff = partStaff(track),
+            const staff = partOf(track),
+                drums = !partStaff(track), // a drum part: a lane for each piece of the kit it plays, see below
+                pieces = new Set(),
                 notes = [],
                 chords = [],
                 anchors = [],
@@ -116,7 +132,7 @@ export function songFromScore(score, cache) {
                 rhythm = [],
                 meters = [],
                 keys = [],
-                capos = staff.capo ? [{ time: 0, fret: staff.capo }] : [], // the file's own capo is simply one from the start
+                capos = staff.capo && !drums ? [{ time: 0, fret: staff.capo }] : [], // the file's own capo is simply one from the start
                 passes = {};
             let meter = "4/4",
                 key = "0:0",
@@ -238,7 +254,7 @@ export function songFromScore(score, cache) {
                                     /^\s*capo\s*(\d+|off)\s*$/i.exec(
                                         beat.text,
                                     ); // as a tab writes it over the staff
-                                if (capo)
+                                if (capo && !drums)
                                     capos.push({
                                         time: t0,
                                         fret: /off/i.test(capo[1])
@@ -266,7 +282,7 @@ export function songFromScore(score, cache) {
                             if (swell) swell.endTime = t1;
                         }
                         let chord = null;
-                        if (beat.notes.length > 1) {
+                        if (beat.notes.length > 1 && !drums) {
                             // the same chord back to back is one held shape; its repeats show as outlines
                             const frets = Array(
                                     staff.tuning.length,
@@ -370,6 +386,17 @@ export function songFromScore(score, cache) {
                                 });
                         }
                         for (const nt of beat.notes) {
+                            if (drums) {
+                                // A hit: where it falls and how hard. It is played, not held; its lane is set once the
+                                // part's kit is known
+                                if (nt.isTieDestination || nt.isDead) continue;
+                                const piece = drumPiece(drumMidi(nt, track));
+                                pieces.add(piece);
+                                const hit = { time: t0, sustain: 0, string: 0, fret: 0, chord: null, piece, ghost: nt.isGhost, accent: ACCENTS[nt.accentuated] ?? null };
+                                notes.push(hit);
+                                inBar.push(hit);
+                                continue;
+                            }
                             const tied =
                                 nt.isTieDestination &&
                                 lastOnString[nt.string];
@@ -514,6 +541,15 @@ export function songFromScore(score, cache) {
                     maxDifficulty: inBar.length,
                 });
             }
+            const lanes = drums ? drumLanes(pieces) : null,
+                kick = pieces.has("kick");
+            if (drums)
+                for (const x of notes) {
+                    // the kick plays across the whole kit: the lane after the last
+                    x.kick = x.piece === "kick";
+                    x.string = x.kick ? lanes.length : lanes.findIndex((l) => l.piece === x.piece);
+                    x.fret = x.kick ? 0 : x.string + 1;
+                }
             notes.sort(
                 (a, b) => a.time - b.time || a.string - b.string,
             );
@@ -522,7 +558,7 @@ export function songFromScore(score, cache) {
                     x.chord !== null &&
                     chords[x.chord].notes.push(i),
             );
-            if (staff.capo) {
+            if (staff.capo && !drums) {
                 // Guitar Pro counts a capo'd chart's frets from the capo. Everything here is where the finger goes on the
                 // board instead, so lift them onto it before the hand positions are worked out from them
                 const up = (fret) =>
@@ -541,6 +577,37 @@ export function songFromScore(score, cache) {
                 }
                 for (const h of handShapes) h.frets = h.frets.map(up);
             }
+            const name = (
+                track.name || `Track ${track.index + 1}`
+            ).replace(/\s+-\s+.*$/, ""); // "Farin Gitarre - Electric Guitar (clean)" → "Farin Gitarre"
+            if (drums) {
+                // the kit never moves: the hand is everywhere at once, so one position frames it all the song long
+                const end = Math.max(notes.at(-1)?.time ?? 0, beats.at(-1)?.time ?? 0) + 1;
+                anchors.push({ time: 0, endTime: end, fret: 1, width: Math.max(1, lanes.length) });
+                return {
+                    name,
+                    program: track.playbackInfo.program,
+                    drums: true,
+                    lanes,
+                    kick,
+                    strings: lanes.length + (kick ? 1 : 0),
+                    open: [],
+                    notes,
+                    chords,
+                    anchors,
+                    phrases,
+                    sections,
+                    beats,
+                    handShapes,
+                    markers,
+                    hairpins,
+                    rhythm,
+                    meters,
+                    keys,
+                    capos,
+                    track,
+                };
+            }
             const suggested = suggestPositions(notes); // Guitar Pro files rarely say where the hand goes or which finger presses
             anchors.push(...suggested.anchors);
             for (const x of notes)
@@ -553,9 +620,6 @@ export function songFromScore(score, cache) {
                     )
                         c.fingers[notes[j].string] =
                             notes[j].finger;
-            const name = (
-                track.name || `Track ${track.index + 1}`
-            ).replace(/\s+-\s+.*$/, ""); // "Farin Gitarre - Electric Guitar (clean)" → "Farin Gitarre"
             return {
                 name,
                 program: track.playbackInfo.program,
@@ -634,8 +698,9 @@ export function prepareScore(score) {
 /**
  * The highway model ("arrangement") for one track, prepared the way fretfall's
  * setSong does. `lookup` is buildTickLookup(score) from ../score-extract (same
- * shape as alphaTab's api.tickCache). Null when the track has no stringed staff
- * or the model can't be built.
+ * shape as alphaTab's api.tickCache). A drum track gets a drum arrangement
+ * (`drums: true`, a lane per piece it plays). Null when the track has neither a
+ * stringed nor a percussion staff, or the model can't be built.
  */
 export function buildArrangement(score, lookup, trackIndex) {
   try {
@@ -643,9 +708,12 @@ export function buildArrangement(score, lookup, trackIndex) {
     const song = songFromScore(score, lookup)
     const arrangement = song.arrangements.find((a) => a.track.index === trackIndex)
     if (!arrangement) return null
-    markRepeats(arrangement.notes, arrangement.chords)
-    annotate(arrangement.notes, arrangement.chords)
-    markArpeggios(arrangement.notes, arrangement.handShapes ?? [])
+    if (!arrangement.drums) {
+      // as fretfall's setSong: hits have no chords to repeat, no strings to tie or hold down
+      markRepeats(arrangement.notes, arrangement.chords)
+      annotate(arrangement.notes, arrangement.chords)
+      markArpeggios(arrangement.notes, arrangement.handShapes ?? [])
+    }
     return { arrangement, song: { length: song.length, bpm: song.bpm } }
   } catch (err) {
     console.warn('[tabs] fretfall model failed', err)

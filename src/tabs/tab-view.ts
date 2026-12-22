@@ -162,7 +162,7 @@ export function mountTabView(opts: TabViewOptions): TabViewHandle {
   let noteSpeed: NoteSpeed = loadNoteSpeed()
   let highway: HighwayHandle | null = null
   let arrangement: any | null = null
-  /** This tab can't be drawn in 3D (no stringed staff, model failed, no canvas). */
+  /** This tab can't be drawn in 3D (no stringed or drum staff, model failed, no canvas). */
   let fallback2d = false
   let hwMsg = ''
   const NO_3D = "This part can't be shown in 3D — showing it in 2D."

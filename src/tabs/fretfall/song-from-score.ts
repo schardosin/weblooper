@@ -1,8 +1,8 @@
 // @ts-nocheck
 /*
  * Copied verbatim from our fork of fretfall/player, schardosin/player, branch
- * feat/drums at 7fc57bd (v0.5.0 plus drum parts), src/player.js
- * (https://github.com/schardosin/player/blob/7fc57bd/src/player.js):
+ * feat/drums at ebe155e (v0.5.0 plus drum parts), src/player.js
+ * (https://github.com/schardosin/player/blob/ebe155e/src/player.js):
  * `partStaff`, `drumStaff`/`partOf`/`drumMidi`,
  * `GP`/`words`/`curve`/`HARMONICS`/`ACCENTS`/`ORNAMENTS`/`OTTAVAS`/`KEYS`/`jump`, `songFromScore`.
  * MIT License, Copyright (c) 2026 Angelo Dini — see LICENSE.fretfall in this folder.
@@ -15,7 +15,7 @@ import * as alphaTab from '@coderline/alphatab'
 import { tempoMap, tickToMs, markRepeats, annotate, markArpeggios, drumPiece, drumLanes, gp7Drum } from '@fretfall/player/music.js'
 import { suggestPositions } from '@fretfall/player/fingering.js'
 
-// ---- copied from fretfall src/player.js (schardosin/player feat/drums, 7fc57bd) ----
+// ---- copied from fretfall src/player.js (schardosin/player feat/drums, ebe155e) ----
 const partStaff = (track) =>
     track.staves.find((s) => s.isStringed && !s.isPercussion);
 // A drum track has no strings: its part is read from its percussion staff, a lane for each drum it plays (see songFromScore)

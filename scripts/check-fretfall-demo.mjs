@@ -64,7 +64,11 @@ try {
   assert.notEqual(a, guitarFrame, 'the drum highway is not the guitar\'s')
   await page.screenshot({ path: '/tmp/fretfall-drums-demo.png' })
   await page.evaluate(() => { window.fretfall.playing = false })
-  pass('the drum part plays on the highway (the frame changes as the notes fall); screenshot in /tmp/fretfall-drums-demo.png')
+  await page.waitForTimeout(400)
+  const still = await canvasHash()
+  await page.waitForTimeout(600)
+  assert.equal(await canvasHash(), still, 'paused, the kit holds still')
+  pass('the drum part plays on the highway (the frame changes as the notes fall) and holds still when paused; screenshot in /tmp/fretfall-drums-demo.png')
 
   await page.evaluate(i => { window.fretfall.part = i }, guitar)
   await page.waitForFunction(() => !document.documentElement.classList.contains('drums'))
